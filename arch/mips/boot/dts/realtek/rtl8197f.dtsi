@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR BSD-2-Clause
+/*
+ * Realtek RTL8197F router SoC
+ *
+ * The RTL8197F is a little-endian MIPS 24KEc based router SoC with an
+ * integrated switch core, a DDR2 memory controller and a Synopsys
+ * DesignWare based UART.  It shares the Realtek interrupt controller
+ * block with the RTL83xx/RTL93xx switch SoCs, but has 64 inputs and
+ * little-endian register access.
+ */
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	compatible = "realtek,rtl8197f-soc";
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "mips,mips24KEc";
+			reg = <0>;
+
+			/*
+			 * The CP0 counter runs at half the core clock, which
+			 * plat_time_init() accounts for.
+			 */
+			clocks = <&cpuclk>;
+		};
+	};
+
+	cpuclk: clock-cpu {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <1000000000>;
+	};
+
+	uartclk: clock-uart {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <100000000>;
+	};
+
+	spiclk: clock-spi {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <100000000>;
+	};
+
+	cpuintc: interrupt-controller {
+		compatible = "mti,cpu-interrupt-controller";
+		#address-cells = <0>;
+		#interrupt-cells = <1>;
+		interrupt-controller;
+	};
+
+	/*
+	 * 64 interrupt inputs.  Each input is routed to one of the MIPS
+	 * CPU interrupt lines listed below; the second cell of an
+	 * interrupt specifier selects that line by its index.
+	 */
+	intc: interrupt-controller@18003000 {
+		compatible = "realtek,rtl8197f-intc";
+		reg = <0x18003000 0x40>;
+
+		interrupt-controller;
+		#interrupt-cells = <2>;
+
+		interrupt-parent = <&cpuintc>;
+		interrupts = <2>, <4>, <5>, <6>;
+	};
+
+	/*
+	 * Two banks of 32 lines.  Consumers refer to lines relative to
+	 * the bank, so line E1 of the second bank is <&gpio1 1>.
+	 */
+	gpio0: gpio@18003500 {
+		compatible = "realtek,rtl8197f-gpio", "realtek,otto-gpio";
+		reg = <0x18003500 0x1c>;
+
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <32>;
+
+		little-endian;
+	};
+
+	gpio1: gpio@1800351c {
+		compatible = "realtek,rtl8197f-gpio", "realtek,otto-gpio";
+		reg = <0x1800351c 0x1c>;
+
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <32>;
+
+		little-endian;
+	};
+
+	/* CPU interface of the integrated switch core. */
+	ethernet: ethernet@18010000 {
+		compatible = "realtek,rtl8197f-eth";
+		reg = <0x18010000 0x200>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <15 1>;
+
+		status = "disabled";
+	};
+
+	/*
+	 * The SPI controller has a register window and a 32 MiB memory
+	 * window through which the flash is mapped linearly.  The second
+	 * window lies outside the SoC register range, which is why this
+	 * node is not placed on a simple-bus.
+	 */
+	spi0: spi@18143000 {
+		compatible = "realtek,sheipa-spi";
+		reg = <0x18143000 0x1000>, <0x10000000 0x2000000>;
+
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		clocks = <&spiclk>;
+
+		status = "disabled";
+	};
+
+	uart0: serial@18147000 {
+		compatible = "ns16550a";
+		reg = <0x18147000 0x100>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <9 0>;
+
+		clocks = <&uartclk>;
+		reg-shift = <2>;
+		reg-io-width = <4>;
+		no-loopback-test;
+
+		status = "disabled";
+	};
+};

@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/spi/realtek,sheipa-spi.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Realtek Sheipa SPI controller
+
+maintainers:
+  - Rastral <221143537+rastral-null@users.noreply.github.com>
+
+description: |
+  SPI NOR controller found in the Realtek RTL8197F router SoC.  It drives
+  the boot flash and additionally maps it linearly into the address space
+  through a separate memory window, which the boot ROM uses to start the
+  processor.
+
+allOf:
+  - $ref: spi-controller.yaml#
+
+properties:
+  compatible:
+    const: realtek,sheipa-spi
+
+  reg:
+    items:
+      - description: Controller registers
+      - description: Memory window through which the flash is mapped
+
+  clocks:
+    maxItems: 1
+
+  clock-frequency:
+    description:
+      Default transfer clock, used when no clock is described.
+    $ref: /schemas/types.yaml#/definitions/uint32
+
+  "#address-cells":
+    const: 1
+
+  "#size-cells":
+    const: 0
+
+required:
+  - compatible
+  - reg
+  - "#address-cells"
+  - "#size-cells"
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    spi@18143000 {
+        compatible = "realtek,sheipa-spi";
+        reg = <0x18143000 0x1000>, <0x10000000 0x2000000>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        flash@0 {
+            compatible = "jedec,spi-nor";
+            reg = <0>;
+            spi-max-frequency = <15000000>;
+        };
+    };
+
+...

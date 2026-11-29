@@ -1100,6 +1100,17 @@ config SPI_SH_SCI
 	help
 	  SPI driver for SuperH SCI blocks.
 
+config SPI_SHEIPA
+	tristate "Realtek Sheipa SPI controller"
+	depends on OF && HAS_IOMEM
+	depends on SPI_MEM
+	help
+	  This enables support for the Sheipa SPI NOR controller found in
+	  the Realtek RTL8197F router SoC.  It drives the boot flash through
+	  a 32 entry deep FIFO and supports both transmit and receive
+	  transfers, but only in standard single bit SPI mode; the dual and
+	  quad modes of the controller are not implemented.
+
 config SPI_SIFIVE
 	tristate "SiFive SPI controller"
 	depends on HAS_IOMEM

@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR BSD-2-Clause
+/*
+ * TRANSERV TS-7022 router
+ *
+ * RTL8197F based router with 128 MiB of DDR2, 16 MiB of SPI NOR flash,
+ * an RTL8367RB-VB switch and an RTL8812F 5 GHz radio.
+ *
+ * The boot partition holds the bootloader, the board configuration and
+ * the factory MAC addresses, so it is kept read-only.
+ */
+
+/dts-v1/;
+
+#include "rtl8197f.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	compatible = "transerv,ts7022", "realtek,rtl8197f-soc";
+	model = "TRANSERV TS-7022";
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x8000000>;
+	};
+
+	chosen {
+		stdout-path = "serial0:38400n8";
+		bootargs = "console=ttyS0,38400n8";
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led-wlan {
+			function = LED_FUNCTION_WLAN;
+			function-enumerator = <1>;
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio1 1 GPIO_ACTIVE_LOW>;
+			default-state = "on";
+		};
+
+		led-wps {
+			function = LED_FUNCTION_WPS;
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio1 25 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+	};
+
+	keys {
+		compatible = "gpio-keys-polled";
+		poll-interval = <20>;
+
+		key-reset {
+			label = "reset";
+			gpios = <&gpio1 22 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+			debounce-interval = <60>;
+		};
+
+		key-wps {
+			label = "wps";
+			gpios = <&gpio1 24 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WPS_BUTTON>;
+			debounce-interval = <60>;
+		};
+	};
+
+	/*
+	 * The RTL8367RB-VB switch is configured over a bit-banged SMI bus
+	 * and its CPU port is connected to the switch core of the SoC
+	 * through an RGMII interface.
+	 */
+	switch {
+		compatible = "realtek,rtl8367b";
+
+		sck-gpios = <&gpio0 25 GPIO_ACTIVE_HIGH>;
+		sda-gpios = <&gpio0 31 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio1 26 GPIO_ACTIVE_LOW>;
+
+		realtek,cpu-port = <6>;
+		realtek,extif = <6 0 5 1 1 1 1 1 1 2>;
+	};
+};
+
+&ethernet {
+	status = "okay";
+
+	nvmem-cells = <&mac_factory 0>;
+	nvmem-cell-names = "mac-address";
+};
+
+&gpio0 {
+	status = "okay";
+};
+
+&gpio1 {
+	status = "okay";
+};
+
+&spi0 {
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <15000000>;
+
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "boot";
+				reg = <0x000000 0x030000>;
+				read-only;
+
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					/*
+					 * First entry of the board
+					 * configuration block, the base MAC
+					 * address of the device.
+					 */
+					mac_factory: macaddr@20007 {
+						compatible = "mac-base";
+						reg = <0x20007 0x6>;
+						#nvmem-cell-cells = <1>;
+					};
+				};
+			};
+
+			partition@30000 {
+				label = "kernel";
+				reg = <0x030000 0x240000>;
+			};
+
+			partition@270000 {
+				label = "rootfs";
+				reg = <0x270000 0x390000>;
+			};
+
+			partition@600000 {
+				label = "rootfs_data";
+				reg = <0x600000 0xa00000>;
+			};
+		};
+	};
+};
+
+&uart0 {
+	status = "okay";
+};

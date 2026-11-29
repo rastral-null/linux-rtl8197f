@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/interrupt-controller/realtek,rtl8197f-intc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Realtek RTL8197F interrupt controller
+
+maintainers:
+  - Rastral <221143537+rastral-null@users.noreply.github.com>
+
+description: |
+  The RTL8197F interrupt controller collects up to 64 peripheral interrupt
+  inputs.  Each input has a routing field selecting the MIPS CPU interrupt
+  line it is forwarded to, so inputs that share a line are all dispatched
+  from the chained handler of that line.
+
+  Unlike the controller found on the RTL83xx/RTL93xx switch SoCs, this
+  instance has 64 inputs, uses non-inverted input numbering and is accessed
+  with native little-endian loads and stores.
+
+properties:
+  compatible:
+    const: realtek,rtl8197f-intc
+
+  reg:
+    maxItems: 1
+
+  interrupt-controller: true
+
+  '#interrupt-cells':
+    const: 2
+    description: |
+      The first cell is the peripheral interrupt input, in the range 0..63.
+      The second cell is the index of the CPU interrupt line in the
+      "interrupts" property that the input is routed to.
+
+  interrupts:
+    minItems: 1
+    maxItems: 8
+    description:
+      The CPU interrupt lines used as outputs of the controller.  The
+      controller has eight of them, one per IRR register.
+
+required:
+  - compatible
+  - reg
+  - interrupt-controller
+  - '#interrupt-cells'
+  - interrupts
+
+additionalProperties: false
+
+examples:
+  - |
+    interrupt-controller@18003000 {
+        compatible = "realtek,rtl8197f-intc";
+        reg = <0x18003000 0x40>;
+        interrupt-controller;
+        #interrupt-cells = <2>;
+        interrupts = <2>, <4>;
+    };
+
+...

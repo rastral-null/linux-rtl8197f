@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/net/realtek,rtl8367b.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Realtek RTL8367B Ethernet switch
+
+maintainers:
+  - Rastral <221143537+rastral-null@users.noreply.github.com>
+
+description: |
+  Realtek RTL8367B and RTL8367RB Ethernet switches, connected to the host
+  through a bit-banged SMI management bus and, optionally, an RGMII or
+  MII CPU port.
+
+properties:
+  compatible:
+    enum:
+      - realtek,rtl8367b
+
+  sck-gpios:
+    description: GPIO connected to the SMI clock line.
+    maxItems: 1
+
+  sda-gpios:
+    description: GPIO connected to the SMI data line.
+    maxItems: 1
+
+  reset-gpios:
+    description: GPIO connected to the reset line of the switch.
+    maxItems: 1
+
+  realtek,cpu-port:
+    description:
+      Number of the switch port that is connected to the host.
+    $ref: /schemas/types.yaml#/definitions/uint32
+
+  realtek,extif:
+    description: |
+      Configuration of the external CPU interface, as a sequence of
+      cpu-port, tx delay, rx delay, interface mode, force mode, tx pause,
+      rx pause, link, duplex and speed.
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 10
+    maxItems: 10
+
+required:
+  - compatible
+  - sck-gpios
+  - sda-gpios
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+
+    switch {
+        compatible = "realtek,rtl8367b";
+        sck-gpios = <&gpio0 25 GPIO_ACTIVE_HIGH>;
+        sda-gpios = <&gpio0 31 GPIO_ACTIVE_HIGH>;
+        reset-gpios = <&gpio1 26 GPIO_ACTIVE_LOW>;
+        realtek,cpu-port = <6>;
+        realtek,extif = <6 0 5 1 1 1 1 1 1 2>;
+    };
+
+...

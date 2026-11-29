@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/net/realtek,rtl8197f-eth.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Realtek RTL8197F switch core CPU interface
+
+maintainers:
+  - Rastral <221143537+rastral-null@users.noreply.github.com>
+
+description: |
+  The RTL8197F contains an Ethernet switch core whose CPU port is exposed
+  to the processor through a simple DMA interface.  This node describes
+  that interface, which is the only Ethernet controller of the SoC that is
+  visible to the operating system; the front panel ports belong to the
+  switch core and to an external switch connected over RGMII.
+
+allOf:
+  - $ref: ethernet-controller.yaml#
+
+properties:
+  compatible:
+    const: realtek,rtl8197f-eth
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    ethernet@18010000 {
+        compatible = "realtek,rtl8197f-eth";
+        reg = <0x18010000 0x200>;
+        interrupts = <15 1>;
+    };
+
+...

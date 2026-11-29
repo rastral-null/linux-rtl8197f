@@ -713,6 +713,27 @@ config MACH_REALTEK_RTL
 	select USE_OF
 	select REALTEK_OTTO_TIMER
 
+config MACH_REALTEK_RTL8197F
+	bool "Realtek RTL8197F based machines"
+	select MIPS_GENERIC
+	select MACH_GENERIC_CORE
+	select BUILTIN_DTB
+	select COMMON_CLK
+	select DMA_NONCOHERENT
+	select IRQ_MIPS_CPU
+	select CSRC_R4K
+	select CEVT_R4K
+	select SYS_HAS_CPU_MIPS32_R2
+	select SYS_SUPPORTS_32BIT_KERNEL
+	select SYS_SUPPORTS_LITTLE_ENDIAN
+	select BOOT_RAW
+	select USE_OF
+	help
+	  Support for machines based on the Realtek RTL8197F router SoC.
+	  This is a little-endian MIPS 24KEc based platform with an
+	  integrated switch core, unlike the big-endian RTL83xx/RTL93xx
+	  switch SoCs.
+
 config SGI_IP22
 	bool "SGI IP22 (Indy/Indigo2)"
 	select ARC_MEMORY

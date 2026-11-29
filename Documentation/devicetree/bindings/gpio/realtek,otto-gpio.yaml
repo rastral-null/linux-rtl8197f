@@ -26,6 +26,7 @@ properties:
   compatible:
     items:
       - enum:
+          - realtek,rtl8197f-gpio
           - realtek,rtl8380-gpio
           - realtek,rtl8390-gpio
           - realtek,rtl9300-gpio
@@ -34,6 +35,13 @@ properties:
       - const: realtek,otto-gpio
 
   reg: true
+
+  little-endian:
+    type: boolean
+    description:
+      The controller is accessed using native little-endian loads and
+      stores, as on the RTL8197F, instead of the byte-swapped accesses
+      used on the big-endian switch SoCs.
 
   "#gpio-cells":
     const: 2

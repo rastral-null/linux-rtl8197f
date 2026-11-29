@@ -18758,6 +18758,20 @@ F:	arch/mips/loongson64/
 F:	drivers/irqchip/irq-loongson*
 F:	drivers/platform/mips/cpu_hwmon.c
 
+MIPS/REALTEK RTL8197F ARCHITECTURE
+M:	Rastral <221143537+rastral-null@users.noreply.github.com>
+L:	linux-mips@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/interrupt-controller/realtek,rtl8197f-intc.yaml
+F:	Documentation/devicetree/bindings/net/realtek,rtl8197f-eth.yaml
+F:	Documentation/devicetree/bindings/net/realtek,rtl8367b.yaml
+F:	Documentation/devicetree/bindings/spi/realtek,sheipa-spi.yaml
+F:	arch/mips/boot/dts/realtek/rtl8197f.dtsi
+F:	arch/mips/boot/dts/realtek/transerv_ts7022.dts
+F:	arch/mips/generic/board-realtek-rtl8197f.c
+F:	drivers/irqchip/irq-realtek-rtl8197f.c
+F:	drivers/spi/spi-sheipa.c
+
 MIROSOUND PCM20 FM RADIO RECEIVER DRIVER
 M:	Hans Verkuil <hverkuil@kernel.org>
 L:	linux-media@vger.kernel.org

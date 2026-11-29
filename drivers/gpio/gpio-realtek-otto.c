@@ -340,6 +340,9 @@ static const struct of_device_id realtek_gpio_of_match[] = {
 		.data = (void *)GPIO_INTERRUPTS_DISABLED,
 	},
 	{
+		.compatible = "realtek,rtl8197f-gpio",
+	},
+	{
 		.compatible = "realtek,rtl8380-gpio",
 	},
 	{
@@ -410,6 +413,7 @@ static int realtek_gpio_probe(struct platform_device *pdev)
 		gen_gc_flags = 0;
 		ctrl->bank_read = realtek_gpio_bank_read;
 		ctrl->bank_write = realtek_gpio_bank_write;
+		ctrl->line_imr_pos = realtek_gpio_line_imr_pos;
 	} else if (device_is_big_endian(dev)) {
 		gen_gc_flags = GPIO_GENERIC_BIG_ENDIAN_BYTE_ORDER;
 		ctrl->bank_read = realtek_gpio_bank_read_swapped;

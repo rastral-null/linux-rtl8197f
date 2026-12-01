@@ -78,6 +78,10 @@ config DT_SFR_NEUFBOX6_SERCOMM
 	bool "SFR Neufbox 6 (Sercomm)"
 	select BUILTIN_DTB
 
+config DT_SML482
+	bool "SmartLabs SML-482 HD Base (BCM7231)"
+	select BUILTIN_DTB
+
 endchoice
 
 endif

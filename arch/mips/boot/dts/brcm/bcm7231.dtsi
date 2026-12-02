@@ -141,6 +141,7 @@
 			reg-io-width = <0x4>;
 			reg-shift = <0x2>;
 			native-endian;
+			no-thre-reassert;
 			interrupt-parent = <&periph_intc>;
 			interrupts = <64>;
 			clocks = <&uart_clk>;
@@ -153,6 +154,7 @@
 			reg-io-width = <0x4>;
 			reg-shift = <0x2>;
 			native-endian;
+			no-thre-reassert;
 			interrupt-parent = <&periph_intc>;
 			interrupts = <65>;
 			clocks = <&uart_clk>;
@@ -165,6 +167,7 @@
 			reg-io-width = <0x4>;
 			reg-shift = <0x2>;
 			native-endian;
+			no-thre-reassert;
 			interrupt-parent = <&periph_intc>;
 			interrupts = <66>;
 			clocks = <&uart_clk>;
@@ -174,6 +177,7 @@
 		enet0: ethernet@430000 {
 			phy-mode = "internal";
 			phy-handle = <&phy1>;
+			mac-address = [ e4 27 71 44 f8 b9 ];
 			compatible = "brcm,genet-v2";
 			#address-cells = <0x1>;
 			#size-cells = <0x1>;
@@ -265,7 +269,7 @@
 			status = "disabled";
 		};
 
-		qspi: spi@413000 {
+		qspi: spi@413100 {
 			#address-cells = <0x1>;
 			#size-cells = <0x0>;
 			compatible = "brcm,spi-bcm-qspi",

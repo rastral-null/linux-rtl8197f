@@ -212,6 +212,16 @@ static int of_platform_serial_setup(struct platform_device *ofdev,
 	up->rs485_start_tx = serial8250_em485_start_tx;
 	up->rs485_stop_tx = serial8250_em485_stop_tx;
 
+	/*
+	 * Some 16550-compatible UARTs (e.g. the Broadcom STB peripheral
+	 * UARTs) do not reassert the THRE interrupt once the transmitter
+	 * becomes idle, which stalls IRQ-driven TX after the FIFO is first
+	 * drained.  The "no-thre-reassert" property forces the backup-timer
+	 * workaround (UART_BUG_THRE) so such UARTs keep transmitting.
+	 */
+	if (of_property_read_bool(np, "no-thre-reassert"))
+		port->flags |= UPF_BUG_THRE;
+
 	switch (type) {
 	case PORT_RT2880:
 		ret = rt288x_setup(port);

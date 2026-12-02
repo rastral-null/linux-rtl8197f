@@ -289,6 +289,15 @@ properties:
     description: |
       How long to pause uart rx when input overrun is encountered.
 
+  no-thre-reassert:
+    type: boolean
+    description: |
+      The UART does not reassert the THRE (transmit-holding-register-empty)
+      interrupt once the transmitter becomes idle. This stalls IRQ-driven
+      transmit after the TX FIFO is first drained, so only the polled
+      console path keeps working. Present to force the backup-timer
+      workaround (UART_BUG_THRE) that periodically kicks the transmitter.
+
   rts-gpios: true
   cts-gpios: true
   dtr-gpios: true

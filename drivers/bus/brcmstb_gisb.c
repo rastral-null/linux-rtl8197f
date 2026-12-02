@@ -420,7 +420,7 @@ static int __init brcmstb_gisb_arb_probe(struct platform_device *pdev)
 
 	timeout_irq = platform_get_irq(pdev, 0);
 	tea_irq = platform_get_irq(pdev, 1);
-	bp_irq = platform_get_irq(pdev, 2);
+	bp_irq = platform_get_irq_optional(pdev, 2);
 
 	gdev = devm_kzalloc_obj(&pdev->dev, *gdev);
 	if (!gdev)

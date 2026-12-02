@@ -71,6 +71,59 @@
 			interrupts = <2>, <3>;
 		};
 
+		sun_l2_intc: interrupt-controller@403000 {
+			compatible = "brcm,l2-intc";
+			reg = <0x403000 0x30>;
+			interrupt-controller;
+			#interrupt-cells = <1>;
+			interrupt-parent = <&periph_intc>;
+			interrupts = <48>;
+		};
+
+		gisb-arb@400000 {
+			compatible = "brcm,bcm7400-gisb-arb";
+			reg = <0x400000 0xdc>;
+			native-endian;
+			interrupt-parent = <&sun_l2_intc>;
+			interrupts = <0>, <2>;
+			brcm,gisb-arb-master-mask = <0x2f3>;
+			brcm,gisb-arb-master-names = "ssp_0", "cpu_0", "bsp_0",
+						     "rdc_0", "raaga_0",
+						     "avd_0", "jtag_0";
+		};
+
+		/*
+		 * UPG IRQ0 gate at 0x406780.  Its IRQ0_IRQEN bits 16/17/18
+		 * (uarta/b/c_irqen) gate each UART's INTR toward its dedicated
+		 * L1 line (64/65/66).  The bcm7120-l2-intc driver writes
+		 * brcm,int-fwd-mask to IRQEN at probe, opening the gate.
+		 * Without this node the UART interrupts never reach the L1
+		 * intc, so IRQ-driven serial TX stalls (only printk's polled
+		 * console path works).
+		 */
+		upg_irq0_intc: interrupt-controller@406780 {
+			compatible = "brcm,bcm7120-l2-intc";
+			reg = <0x406780 0x8>;
+
+			brcm,int-map-mask = <0x44>, <0x7000000>;
+			brcm,int-fwd-mask = <0x70000>;
+
+			interrupt-controller;
+			#interrupt-cells = <1>;
+
+			interrupt-parent = <&periph_intc>;
+			interrupts = <56>, <54>;
+			interrupt-names = "upg_main", "upg_bsc";
+		};
+
+		/*
+		 * The BCM7038 hardware watchdog lives at 0x4066a8, but the
+		 * bcm7038-wdt driver (with CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED)
+		 * hangs this SoC ~3s after boot.  CFE does not leave a running
+		 * watchdog behind: the box runs indefinitely without the driver.
+		 * Leave the node out until the hang is understood; a comment
+		 * documents the register block for future reference.
+		 */
 		sun_top_ctrl: syscon@404000 {
 			compatible = "brcm,bcm7231-sun-top-ctrl", "syscon";
 			reg = <0x404000 0x51c>;
@@ -89,7 +142,7 @@
 			reg-shift = <0x2>;
 			native-endian;
 			interrupt-parent = <&periph_intc>;
-			interrupts = <65>;
+			interrupts = <64>;
 			clocks = <&uart_clk>;
 			status = "disabled";
 		};
@@ -101,7 +154,7 @@
 			reg-shift = <0x2>;
 			native-endian;
 			interrupt-parent = <&periph_intc>;
-			interrupts = <66>;
+			interrupts = <65>;
 			clocks = <&uart_clk>;
 			status = "disabled";
 		};
@@ -113,7 +166,7 @@
 			reg-shift = <0x2>;
 			native-endian;
 			interrupt-parent = <&periph_intc>;
-			interrupts = <67>;
+			interrupts = <66>;
 			clocks = <&uart_clk>;
 			status = "disabled";
 		};
@@ -125,7 +178,7 @@
 			#address-cells = <0x1>;
 			#size-cells = <0x1>;
 			reg = <0x430000 0x4c8c>;
-			interrupts = <25>, <26>;
+			interrupts = <24>, <25>;
 			interrupt-parent = <&periph_intc>;
 			status = "disabled";
 
@@ -149,7 +202,7 @@
 			reg = <0x480300 0x100>;
 			native-endian;
 			interrupt-parent = <&periph_intc>;
-			interrupts = <69>;
+			interrupts = <68>;
 			status = "disabled";
 		};
 
@@ -159,7 +212,7 @@
 			native-endian;
 			no-big-frame-no;
 			interrupt-parent = <&periph_intc>;
-			interrupts = <71>;
+			interrupts = <70>;
 			status = "disabled";
 		};
 
@@ -168,7 +221,7 @@
 			reg = <0x480500 0x100>;
 			native-endian;
 			interrupt-parent = <&periph_intc>;
-			interrupts = <70>;
+			interrupts = <69>;
 			status = "disabled";
 		};
 
@@ -178,7 +231,7 @@
 			native-endian;
 			no-big-frame-no;
 			interrupt-parent = <&periph_intc>;
-			interrupts = <72>;
+			interrupts = <71>;
 			status = "disabled";
 		};
 
@@ -191,14 +244,24 @@
 			status = "disabled";
 		};
 
+		/* HIF L2 interrupt controller (for NAND).  NAND uses polling:
+		 * the hif_l2_intc is edge-triggered and CFE leaves CTLRDY
+		 * asserted, losing the first completion edge ~50% of boots. */
+		hif_l2_intc: interrupt-controller@411000 {
+			compatible = "brcm,l2-intc";
+			reg = <0x411000 0x30>;
+			interrupt-controller;
+			#interrupt-cells = <1>;
+			interrupt-parent = <&periph_intc>;
+			interrupts = <30>;
+		};
+
 		nand: nand@412800 {
 			compatible = "brcm,brcmnand-v5.0", "brcm,brcmnand";
 			#address-cells = <1>;
 			#size-cells = <0>;
 			reg-names = "nand";
 			reg = <0x412800 0x400>;
-			interrupt-parent = <&periph_intc>;
-			interrupts = <31>;
 			status = "disabled";
 		};
 
@@ -221,7 +284,7 @@
 			reg-names = "ahci", "top-ctrl";
 			reg = <0x181000 0xa9c>, <0x180020 0x1c>;
 			interrupt-parent = <&periph_intc>;
-			interrupts = <41>;
+			interrupts = <40>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 			status = "disabled";

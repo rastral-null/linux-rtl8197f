@@ -103,10 +103,16 @@
 		little-endian;
 	};
 
-	/* CPU interface of the integrated switch core. */
+	/*
+	 * Ethernet MAC and the CPU interface of the integrated switch core.
+	 * The second window holds the port, VLAN and table-access registers
+	 * of the core; the driver uses it to bridge the MAC (port 8) and the
+	 * RGMII trunk to the external switch (port 0).
+	 */
 	ethernet: ethernet@18010000 {
 		compatible = "realtek,rtl8197f-eth";
-		reg = <0x18010000 0x200>;
+		reg = <0x18010000 0x200>, <0x1b800000 0x10000>;
+		reg-names = "mac", "switch";
 
 		interrupt-parent = <&intc>;
 		interrupts = <15 1>;

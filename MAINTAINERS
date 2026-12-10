@@ -18769,6 +18769,7 @@ F:	arch/mips/boot/dts/realtek/rtl8197f.dtsi
 F:	arch/mips/boot/dts/realtek/transerv_ts7022.dts
 F:	arch/mips/generic/board-realtek-rtl8197f.c
 F:	drivers/irqchip/irq-realtek-rtl8197f.c
+F:	drivers/net/ethernet/realtek/rtl8197f_eth.c
 F:	drivers/spi/spi-sheipa.c
 
 MIROSOUND PCM20 FM RADIO RECEIVER DRIVER

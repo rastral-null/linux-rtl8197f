@@ -15,6 +15,17 @@ config NET_VENDOR_REALTEK
 	  the questions about Realtek devices. If you say Y, you will be asked for
 	  your specific card in the following questions.
 
+config RTL8197F_ETH
+	tristate "Realtek RTL8197F Ethernet MAC"
+	depends on MACH_REALTEK_RTL8197F || COMPILE_TEST
+	help
+	  Support for the Ethernet MAC and the CPU interface of the switch
+	  core integrated in the Realtek RTL8197F router SoC.  The MAC is
+	  the conduit for the external switch described by the device tree.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called rtl8197f_eth.
+
 if NET_VENDOR_REALTEK
 
 config 8139CP

@@ -3,6 +3,7 @@
 # Makefile for the Realtek network device drivers.
 #
 
+obj-$(CONFIG_RTL8197F_ETH) += rtl8197f_eth.o
 obj-$(CONFIG_8139CP) += 8139cp.o
 obj-$(CONFIG_8139TOO) += 8139too.o
 r8169-y += r8169_main.o r8169_firmware.o r8169_phy_config.o

@@ -70,19 +70,79 @@
 	};
 
 	/*
-	 * The RTL8367RB-VB switch is configured over a bit-banged SMI bus
-	 * and its CPU port is connected to the switch core of the SoC
-	 * through an RGMII interface.
+	 * The RTL8367RB-VB switch is configured over a bit-banged SMI bus.
+	 * Its CPU port (6) is wired to port 0 of the switch core inside the
+	 * SoC over RGMII, port 8 of that core is the CPU port of the Ethernet
+	 * MAC, so the MAC acts as the conduit of the DSA switch.
 	 */
 	switch {
-		compatible = "realtek,rtl8367b";
+		compatible = "realtek,rtl8365mb";
 
-		sck-gpios = <&gpio0 25 GPIO_ACTIVE_HIGH>;
-		sda-gpios = <&gpio0 31 GPIO_ACTIVE_HIGH>;
+		mdc-gpios = <&gpio0 25 GPIO_ACTIVE_HIGH>;
+		mdio-gpios = <&gpio0 31 GPIO_ACTIVE_HIGH>;
 		reset-gpios = <&gpio1 26 GPIO_ACTIVE_LOW>;
 
-		realtek,cpu-port = <6>;
-		realtek,extif = <6 0 5 1 1 1 1 1 1 2>;
+		mdio {
+			compatible = "realtek,smi-mdio";
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			/* Only the wired ports have a PHY behind them. */
+			ethphy0: ethernet-phy@0 {
+				reg = <0>;
+			};
+
+			ethphy3: ethernet-phy@3 {
+				reg = <3>;
+			};
+
+			ethphy4: ethernet-phy@4 {
+				reg = <4>;
+			};
+		};
+
+		ethernet-ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				label = "wan";
+				phy-handle = <&ethphy0>;
+			};
+
+			port@3 {
+				reg = <3>;
+				label = "lan1";
+				phy-handle = <&ethphy3>;
+			};
+
+			port@4 {
+				reg = <4>;
+				label = "lan2";
+				phy-handle = <&ethphy4>;
+			};
+
+			port@6 {
+				reg = <6>;
+				label = "cpu";
+				ethernet = <&ethernet>;
+
+				/*
+				 * Matches the vendor extif setting: 0 ns TX
+				 * and 1.5 ns RX delay on the switch side.
+				 */
+				phy-mode = "rgmii";
+				tx-internal-delay-ps = <0>;
+				rx-internal-delay-ps = <1500>;
+
+				fixed-link {
+					speed = <1000>;
+					full-duplex;
+					pause;
+				};
+			};
+		};
 	};
 };
 

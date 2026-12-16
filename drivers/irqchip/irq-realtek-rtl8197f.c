@@ -46,6 +46,15 @@
 
 #define RTL8197F_ICTL_ROUTE_MASK	0xf
 
+/*
+ * The CP0 compare timer of the RTL8197F is not connected directly to the
+ * CPU timer interrupt line.  Its signal enters this controller as input 47
+ * and has to be routed to CPU line 7, which is where the clock event code
+ * expects it (cp0_compare_irq is forced to 7 below).
+ */
+#define RTL8197F_ICTL_TIMER_INPUT	47
+#define RTL8197F_ICTL_TIMER_LINE	7
+
 struct rtl8197f_output {
 	struct rtl8197f_ictl	*ic;
 	unsigned int		index;
@@ -244,7 +253,27 @@ static int __init rtl8197f_ictl_of_init(struct device_node *node,
 		goto err_unmap;
 	}
 
+	/*
+	 * The CP0 timer of the RTL8197F is wired to CPU interrupt line 7,
+	 * while IntCtl.IPTI reads back as 2.  The clock event code takes the
+	 * line from cp0_compare_irq, so correct it here: this runs from
+	 * arch_init_irq(), after per_cpu_trap_init() has sampled IntCtl and
+	 * before time_init() installs the timer, and keeps line 2 free for
+	 * this controller.
+	 */
+	cp0_compare_irq = 7;
+
 	rtl8197f_ictl_init_hw(ic);
+
+	/*
+	 * Input 47 carries the CP0 compare timer.  init_hw() masked and
+	 * unrouted every input, so route it to CPU line 7 and unmask it
+	 * after that.  No Linux IRQ is mapped for it: CPU line 7 is
+	 * owned by the R4K clock event handler.
+	 */
+	rtl8197f_ictl_set_route(ic, RTL8197F_ICTL_TIMER_INPUT,
+				RTL8197F_ICTL_TIMER_LINE);
+	rtl8197f_ictl_update_mask(ic, RTL8197F_ICTL_TIMER_INPUT, true);
 
 	ic->domain = irq_domain_create_linear(of_fwnode_handle(node),
 					      RTL8197F_ICTL_NUM_INPUTS,

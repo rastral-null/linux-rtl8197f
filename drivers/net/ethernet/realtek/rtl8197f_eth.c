@@ -10,6 +10,12 @@
  * driver and inserts and removes its own CPU tag, so the MAC and the
  * switch core must leave that tag alone.
  *
+ * Both the MAC port and the RGMII trunk are untagged members of a single
+ * internal VLAN, so the core forwards frames in both directions without
+ * adding or removing an 802.1Q header.  The eight-byte DSA tag inserted
+ * and parsed by the external switch stays in the frame and reaches the
+ * rtl8_4 tagger on the conduit unchanged.
+ *
  * The CPU interface is a set of DMA rings that move whole frames between
  * memory and the switch core.  Register and descriptor layouts follow
  * the vendor SDK for the RTL8197F.
@@ -18,7 +24,7 @@
 #include <linux/bits.h>
 #include <linux/dma-mapping.h>
 #include <linux/etherdevice.h>
-#include <linux/if_vlan.h>
+#include <linux/if_ether.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
@@ -44,8 +50,11 @@
 #define RTL8197F_TXCMD			BIT(31)
 #define RTL8197F_RXCMD			BIT(30)
 #define RTL8197F_TXFD			BIT(23)
+/* The vendor MAC leaves the control bits at 0xC0000000, the bus burst at 128 words. */
 #define RTL8197F_BUSBURST_128W		(2 << 28)
 #define RTL8197F_MBUF_2048B		(4 << 24)
+#define RTL8197F_CPUICR_INIT		(0xC0000000 | RTL8197F_MBUF_2048B | \
+					 RTL8197F_BUSBURST_128W)
 
 /* CPUICR1: the network bus is little-endian, frames are not byte-swapped. */
 #define RTL8197F_CF_NIC_LITTLE_ENDIAN	BIT(1)
@@ -119,6 +128,7 @@
 #define RTL8197F_SW_SWTCR0		(RTL8197F_SW_ALE + 0x18)
 #define RTL8197F_SW_PCRP(n)		(0x4104 + ((n) << 2))
 #define RTL8197F_SW_PVCR(n)		(0x4a08 + ((n) << 2))
+#define RTL8197F_SW_PVID_MASK		GENMASK(11, 0)
 #define RTL8197F_SW_TACI		0x4d00
 #define RTL8197F_SW_SWTACR		(RTL8197F_SW_TACI + 0x00)
 #define RTL8197F_SW_SWTAA		(RTL8197F_SW_TACI + 0x08)
@@ -128,6 +138,7 @@
 /* Table access bits and the address of the table window. */
 #define RTL8197F_SW_ACTION_START	1
 #define RTL8197F_SW_ACTION_DONE		0
+#define RTL8197F_SW_ACTION_MASK		0x3
 #define RTL8197F_SW_CMD_FORCE		BIT(3)
 #define RTL8197F_SW_EN_STOP_TLU		BIT(18)
 #define RTL8197F_SW_STOP_TLU_READY	BIT(19)
@@ -136,12 +147,26 @@
 #define RTL8197F_SW_TYPE_VLAN_TABLE	6
 #define RTL8197F_SW_TBL_ENTRY_LEN	32
 
-/* VLAN group used by the pass-through between ports 0 and 8. */
+/* Length of the rtl8_4 DSA tag added by the external RTL8367RB switch. */
+#define RTL8197F_DSA_TAG_LEN		8
+
+/* Core ports wired to the outside: the CPU port and the RGMII trunk. */
 #define RTL8197F_SW_CPU_PORT		8
 #define RTL8197F_SW_TRUNK_PORT		0
+#define RTL8197F_SW_CPU_MASK		BIT(RTL8197F_SW_CPU_PORT)
+
+/* Core VLAN group used for the CPU port and its trunk. */
 #define RTL8197F_SW_VID			9
-#define RTL8197F_SW_PASSTHRU_MASK	(BIT(RTL8197F_SW_TRUNK_PORT) | \
-					 BIT(RTL8197F_SW_CPU_PORT))
+
+/*
+ * Both the CPU port and the RGMII trunk are untagged members of the CPU
+ * group.  The switch core then forwards frames between the MAC and the
+ * external switch without adding or removing an 802.1Q header, and the
+ * eight-byte DSA tag of the external switch passes through untouched.
+ */
+#define RTL8197F_SW_TRUNK_MEMBER	(BIT(RTL8197F_SW_TRUNK_PORT) | \
+					 RTL8197F_SW_CPU_MASK)
+#define RTL8197F_SW_TRUNK_UNTAG		RTL8197F_SW_TRUNK_MEMBER
 
 /* Number of transmit and receive descriptors per ring. */
 #define RTL8197F_RX_RING_SIZE		128
@@ -166,9 +191,17 @@ struct rtl8197f_ring {
 	dma_addr_t alloc_dma;
 	size_t alloc_size;
 	struct sk_buff **skb;
+	/*
+	 * Receive buffers handed to the controller, see
+	 * rtl8197f_rx_refill().  Only used by the receive ring.
+	 */
+	void *bounce;
+	dma_addr_t bounce_dma;
 	unsigned int size;
 	unsigned int head;
 	unsigned int tail;
+	/* Index of the last descriptor handed to the controller. */
+	unsigned int last;
 };
 
 struct rtl8197f_eth {
@@ -185,9 +218,9 @@ struct rtl8197f_eth {
 };
 
 static int rtl8197f_intsw_setup(struct rtl8197f_eth *priv);
-
 static int rtl8197f_intsw_l2_cpu(struct rtl8197f_eth *priv, const u8 *mac,
 				 u32 fid);
+static inline u32 rtl8197f_sw_r(struct rtl8197f_eth *priv, unsigned int reg);
 
 static inline u32 rtl8197f_r32(struct rtl8197f_eth *priv, unsigned int reg)
 {
@@ -269,22 +302,20 @@ static void rtl8197f_free_ring(struct rtl8197f_eth *priv,
 
 			if (!skb)
 				continue;
-			if (rx) {
-				struct rtl8197f_desc *desc = &ring->desc[i];
-
-				dma_unmap_single(priv->dev,
-						 le32_to_cpu(desc->addr),
-						 RTL8197F_RX_BUF_SIZE,
-						 DMA_FROM_DEVICE);
-			} else {
+			if (!rx)
 				dma_unmap_single(priv->dev,
 						 le32_to_cpu(ring->desc[i].addr),
 						 skb->len, DMA_TO_DEVICE);
-			}
 			dev_kfree_skb_any(skb);
 		}
 		kfree(ring->skb);
 		ring->skb = NULL;
+	}
+
+	if (ring->bounce) {
+		dma_free_coherent(priv->dev, ring->size * RTL8197F_RX_BUF_SIZE,
+				  ring->bounce, ring->bounce_dma);
+		ring->bounce = NULL;
 	}
 
 	if (ring->alloc) {
@@ -296,13 +327,15 @@ static void rtl8197f_free_ring(struct rtl8197f_eth *priv,
 }
 
 static int rtl8197f_alloc_ring(struct rtl8197f_eth *priv,
-			       struct rtl8197f_ring *ring, unsigned int size)
+			       struct rtl8197f_ring *ring, unsigned int size,
+			       bool rx)
 {
 	size_t bytes = size * sizeof(*ring->desc) + RTL8197F_DESC_ALIGN;
 
 	ring->size = size;
 	ring->head = 0;
 	ring->tail = 0;
+	ring->last = size - 1;
 
 	ring->desc = dma_alloc_coherent(priv->dev, bytes, &ring->dma,
 					GFP_KERNEL);
@@ -326,47 +359,55 @@ static int rtl8197f_alloc_ring(struct rtl8197f_eth *priv,
 		ring->dma += shift;
 	}
 
-	ring->skb = kcalloc(size, sizeof(*ring->skb), GFP_KERNEL);
-	if (!ring->skb) {
-		dma_free_coherent(priv->dev, bytes, ring->alloc,
-				  ring->alloc_dma);
-		ring->alloc = NULL;
-		ring->desc = NULL;
-		return -ENOMEM;
+	if (rx) {
+		ring->bounce = dma_alloc_coherent(priv->dev,
+						  size * RTL8197F_RX_BUF_SIZE,
+						  &ring->bounce_dma,
+						  GFP_KERNEL);
+		if (!ring->bounce)
+			goto err_free_desc;
+	} else {
+		ring->skb = kcalloc(size, sizeof(*ring->skb), GFP_KERNEL);
+		if (!ring->skb)
+			goto err_free_desc;
 	}
 
 	return 0;
+
+err_free_desc:
+	dma_free_coherent(priv->dev, bytes, ring->alloc, ring->alloc_dma);
+	ring->alloc = NULL;
+	ring->desc = NULL;
+	return -ENOMEM;
 }
 
 /* Hand a fresh buffer to the controller and give the descriptor back. */
-static int rtl8197f_rx_refill(struct rtl8197f_eth *priv,
-			      struct rtl8197f_ring *ring, unsigned int idx,
-			      bool in_napi)
+static void rtl8197f_rx_refill(struct rtl8197f_eth *priv,
+			       struct rtl8197f_ring *ring, unsigned int idx)
 {
 	struct rtl8197f_desc *desc = &ring->desc[idx];
-	struct sk_buff *skb;
-	dma_addr_t dma;
 
-	if (in_napi)
-		skb = napi_alloc_skb(&priv->napi, RTL8197F_RX_BUF_SIZE);
-	else
-		skb = netdev_alloc_skb_ip_align(priv->ndev,
-						RTL8197F_RX_BUF_SIZE);
-	if (!skb)
-		return -ENOMEM;
-
-	dma = dma_map_single(priv->dev, skb->data, RTL8197F_RX_BUF_SIZE,
-			     DMA_FROM_DEVICE);
-	if (dma_mapping_error(priv->dev, dma)) {
-		dev_kfree_skb_any(skb);
-		return -ENOMEM;
-	}
-
-	ring->skb[idx] = skb;
-	desc->addr = cpu_to_le32(dma);
+	/*
+	 * The controller writes the frame at the address in the descriptor,
+	 * so that address must be the start of the buffer: a DMA mapping of
+	 * skb->data is not usable because the IP alignment offset is already
+	 * applied there.  Every descriptor therefore gets its own fixed slot
+	 * in a bounce area, and the frame is copied into the skb afterwards.
+	 */
+	desc->addr = cpu_to_le32(ring->bounce_dma +
+				 idx * RTL8197F_RX_BUF_SIZE);
 	desc->opts2 = 0;
+	desc->opts3 = 0;
 	desc->opts4 = 0;
 	desc->opts5 = 0;
+
+	/*
+	 * Hand the slot back to the device: invalidate any cache lines of
+	 * the previous frame before the controller overwrites the buffer.
+	 */
+	dma_sync_single_for_device(priv->dev, ring->bounce_dma +
+				   idx * RTL8197F_RX_BUF_SIZE,
+				   RTL8197F_RX_BUF_SIZE, DMA_FROM_DEVICE);
 
 	/*
 	 * Publish the buffer address before the ownership bit: once the
@@ -378,8 +419,6 @@ static int rtl8197f_rx_refill(struct rtl8197f_eth *priv,
 				   RTL8197F_DESC_EOR : 0) |
 				  (RTL8197F_RX_BUF_SIZE <<
 				   RTL8197F_RX_EXTSIZE_SHIFT));
-
-	return 0;
 }
 
 static int rtl8197f_rings_init(struct rtl8197f_eth *priv)
@@ -387,22 +426,20 @@ static int rtl8197f_rings_init(struct rtl8197f_eth *priv)
 	unsigned int i, j;
 	int ret;
 
-	ret = rtl8197f_alloc_ring(priv, &priv->rx, RTL8197F_RX_RING_SIZE);
+	ret = rtl8197f_alloc_ring(priv, &priv->rx, RTL8197F_RX_RING_SIZE,
+				  true);
 	if (ret)
 		return ret;
 
-	for (j = 0; j < priv->rx.size; j++) {
-		ret = rtl8197f_rx_refill(priv, &priv->rx, j, false);
-		if (ret)
-			goto err;
-	}
+	for (j = 0; j < priv->rx.size; j++)
+		rtl8197f_rx_refill(priv, &priv->rx, j);
 	rtl8197f_w32(priv, priv->rx.dma, RTL8197F_CPURPDCR(0));
 
 	for (i = 0; i < ARRAY_SIZE(priv->tx); i++) {
 		struct rtl8197f_desc *desc;
 
 		ret = rtl8197f_alloc_ring(priv, &priv->tx[i],
-					  RTL8197F_TX_RING_SIZE);
+					  RTL8197F_TX_RING_SIZE, false);
 		if (ret)
 			goto err;
 
@@ -473,9 +510,9 @@ static int rtl8197f_rx_poll(struct rtl8197f_eth *priv, int budget)
 
 	while (done < budget) {
 		struct rtl8197f_desc *desc = &ring->desc[ring->head];
-		struct sk_buff *skb;
+		unsigned int next = (ring->head + 1) % ring->size;
 		unsigned int len;
-		u32 opts1;
+		u32 opts1, opts2;
 
 		opts1 = le32_to_cpu(desc->opts1);
 
@@ -485,22 +522,30 @@ static int rtl8197f_rx_poll(struct rtl8197f_eth *priv, int budget)
 
 		/* The controller writes the frame before clearing OWN. */
 		dma_rmb();
+		dma_sync_single_for_cpu(priv->dev, le32_to_cpu(desc->addr),
+					RTL8197F_RX_BUF_SIZE, DMA_FROM_DEVICE);
 
-		skb = ring->skb[ring->head];
-		len = le32_to_cpu(desc->opts2) & RTL8197F_RX_LEN_MASK;
+		/*
+		 * The byte count in opts2 includes the FCS that hardware
+		 * appends.  The core forwards the external switch's frames
+		 * unchanged, so the buffer starts with the destination address
+		 * followed by the source address and the DSA tag.
+		 */
+		opts2 = le32_to_cpu(desc->opts2);
+		len = opts2 & RTL8197F_RX_LEN_MASK;
+		if (len < ETH_FCS_LEN) {
+			ndev->stats.rx_errors++;
+			goto next;
+		}
+		len -= ETH_FCS_LEN;
 
-		/* The reported length includes the FCS appended by hardware. */
-		if (len > ETH_FCS_LEN)
-			len -= ETH_FCS_LEN;
-		else
-			len = 0;
-
-		if (unlikely(!skb || !len || len > RTL8197F_RX_BUF_SIZE)) {
+		if (unlikely(len > RTL8197F_RX_BUF_SIZE)) {
 			ndev->stats.rx_errors++;
 			goto next;
 		}
 
-		if (unlikely(opts1 & (RTL8197F_RX_CRC_ERR | RTL8197F_RX_FAE))) {
+		if (unlikely(!len || opts1 & (RTL8197F_RX_CRC_ERR |
+					      RTL8197F_RX_FAE))) {
 			ndev->stats.rx_errors++;
 			if (opts1 & RTL8197F_RX_CRC_ERR)
 				ndev->stats.rx_crc_errors++;
@@ -509,39 +554,31 @@ static int rtl8197f_rx_poll(struct rtl8197f_eth *priv, int budget)
 			goto next;
 		}
 
-		dma_unmap_single(priv->dev, le32_to_cpu(desc->addr),
-				 RTL8197F_RX_BUF_SIZE, DMA_FROM_DEVICE);
-		ring->skb[ring->head] = NULL;
+		{
+			struct sk_buff *skb = napi_alloc_skb(&priv->napi,
+							      len +
+							      NET_IP_ALIGN);
+			void *slot = ring->bounce + ring->head *
+				     RTL8197F_RX_BUF_SIZE;
 
-		skb_put(skb, len);
-		skb->protocol = eth_type_trans(skb, ndev);
-		ndev->stats.rx_packets++;
-		ndev->stats.rx_bytes += len;
-
-		napi_gro_receive(&priv->napi, skb);
-		done++;
+			if (!skb) {
+				ndev->stats.rx_dropped++;
+				break;
+			}
+			skb_reserve(skb, NET_IP_ALIGN);
+			skb_put_data(skb, slot, len);
+			skb_reset_mac_header(skb);
+			skb->protocol = eth_type_trans(skb, ndev);
+			ndev->stats.rx_packets++;
+			ndev->stats.rx_bytes += len;
+			napi_gro_receive(&priv->napi, skb);
+			done++;
+		}
 
 next:
-		/* Give the descriptor a new buffer, or leave it pending. */
-		if (ring->skb[ring->head]) {
-			dma_unmap_single(priv->dev,
-					 le32_to_cpu(desc->addr),
-					 RTL8197F_RX_BUF_SIZE,
-					 DMA_FROM_DEVICE);
-			dev_kfree_skb_any(ring->skb[ring->head]);
-			ring->skb[ring->head] = NULL;
-		}
-
-		if (rtl8197f_rx_refill(priv, ring, ring->head, true)) {
-			/*
-			 * Without a buffer the descriptor must stay where it
-			 * is; moving on would lose this slot for good.
-			 */
-			ndev->stats.rx_dropped++;
-			break;
-		}
-
-		ring->head = (ring->head + 1) % ring->size;
+		/* Give the descriptor back to the controller. */
+		rtl8197f_rx_refill(priv, ring, ring->head);
+		ring->head = next;
 		rtl8197f_w32(priv, RTL8197F_PKTHDR_RUNOUT_IP, RTL8197F_CPUIISR);
 	}
 
@@ -560,10 +597,19 @@ static void rtl8197f_tx_reclaim(struct rtl8197f_eth *priv, unsigned int r,
 	unsigned int hw;
 	u32 cdp;
 
+	/*
+	 * The controller advances CPUTPDCR after it has fetched the last
+	 * descriptor of a frame, so a ring holding exactly one outstanding
+	 * frame reports the same position as an idle ring.  Counting a
+	 * position that still has a frame attached to it would free the
+	 * buffer before the controller has sent it.
+	 */
 	cdp = rtl8197f_r32(priv, RTL8197F_CPUTPDCR(r));
 	hw = (cdp - (u32)ring->dma) / sizeof(*ring->desc);
 	if (hw >= ring->size)
 		return;
+	if (hw == ring->last)
+		hw = (hw + 1) % ring->size;
 
 	while (ring->tail != hw) {
 		struct sk_buff *skb = ring->skb[ring->tail];
@@ -625,8 +671,14 @@ static netdev_tx_t rtl8197f_start_xmit(struct sk_buff *skb,
 		return NETDEV_TX_BUSY;
 	}
 
-	if (skb_padto(skb, ETH_ZLEN)) {
-		/* skb_padto() already freed the skb */
+	/*
+	 * Frames on the way to the external switch carry the 8-byte rtl8_4
+	 * tag, which the switch removes before forwarding to a user port.
+	 * Pad the tagged frame so the untagged frame seen by the user port
+	 * is still at least ETH_ZLEN bytes; short frames are dropped.
+	 */
+	if (skb_put_padto(skb, ETH_ZLEN + RTL8197F_DSA_TAG_LEN)) {
+		/* skb_put_padto() already freed the skb */
 		spin_unlock_irqrestore(&priv->lock, flags);
 		ndev->stats.tx_dropped++;
 		return NETDEV_TX_OK;
@@ -648,13 +700,18 @@ static netdev_tx_t rtl8197f_start_xmit(struct sk_buff *skb,
 	desc->addr = cpu_to_le32(dma);
 	desc->opts2 = cpu_to_le32((hwlen << RTL8197F_TX_MLEN_SHIFT) &
 				  RTL8197F_TX_MLEN_MASK);
+	/*
+	 * The core switches the frame into the VLAN group of port 0: the
+	 * destination mask is internal port 0 only, and the VLAN id travels
+	 * in the descriptor.  Port 0 is untagged in that group, so the frame
+	 * reaches the external switch with its DSA tag untouched.
+	 */
 	desc->opts3 = cpu_to_le32(RTL8197F_SW_VID & RTL8197F_TX_VID_MASK);
 	desc->opts4 = cpu_to_le32((RTL8197F_TX_DP_PORT0 <<
 				   RTL8197F_TX_DP_SHIFT) &
 				  RTL8197F_TX_DP_MASK);
 	desc->opts5 = cpu_to_le32(RTL8197F_TX_EXTSPA_CPU <<
 				  RTL8197F_TX_EXTSPA_SHIFT);
-
 	ring->skb[ring->head] = skb;
 
 	/* Address and length must be visible before the controller sees OWN. */
@@ -667,6 +724,7 @@ static netdev_tx_t rtl8197f_start_xmit(struct sk_buff *skb,
 				   RTL8197F_TX_PHLEN_MASK));
 
 	ring->head = next;
+	ring->last = ring->head == 0 ? ring->size - 1 : ring->head - 1;
 
 	/* Tell the controller that a new descriptor is available. */
 	rtl8197f_m32(priv, 0, RTL8197F_TXFD, RTL8197F_CPUICR);
@@ -684,8 +742,7 @@ static void rtl8197f_hw_init(struct rtl8197f_eth *priv)
 	 * the burst size resets the high threshold.
 	 */
 	rtl8197f_w32(priv, 0, RTL8197F_CPUICR);
-	rtl8197f_w32(priv, RTL8197F_BUSBURST_128W | RTL8197F_MBUF_2048B,
-		     RTL8197F_CPUICR);
+	rtl8197f_w32(priv, RTL8197F_CPUICR_INIT, RTL8197F_CPUICR);
 	rtl8197f_m32(priv, RTL8197F_LOWFIFOMARK_MASK |
 		     RTL8197F_HIFIFOMARK_MASK, RTL8197F_FIFOMARK,
 		     RTL8197F_DMA_CR0);
@@ -826,11 +883,16 @@ static int rtl8197f_intsw_tbl_write(struct rtl8197f_eth *priv, u32 addr,
 		rtl8197f_sw_w(priv, entry[i], RTL8197F_SW_TCR(i));
 
 	rtl8197f_sw_w(priv, addr, RTL8197F_SW_SWTAA);
+
+	/*
+	 * The command bits are write-only; wait for the action field to
+	 * return to the done state before releasing the lookup engine.
+	 */
 	rtl8197f_sw_w(priv, RTL8197F_SW_ACTION_START | RTL8197F_SW_CMD_FORCE,
 		      RTL8197F_SW_SWTACR);
 	ret = readl_poll_timeout(priv->sw + RTL8197F_SW_SWTACR, val,
-				 !(val & RTL8197F_SW_ACTION_START), 10, 1000);
-
+				 (val & RTL8197F_SW_ACTION_MASK) ==
+				 RTL8197F_SW_ACTION_DONE, 10, 1000);
 out:
 	rtl8197f_sw_w(priv, rtl8197f_sw_r(priv, RTL8197F_SW_SWTCR0) &
 		      ~RTL8197F_SW_EN_STOP_TLU, RTL8197F_SW_SWTCR0);
@@ -893,28 +955,29 @@ static int rtl8197f_intsw_l2_cpu(struct rtl8197f_eth *priv, const u8 *mac,
 			(row << 2) * RTL8197F_SW_TBL_ENTRY_LEN, entry);
 }
 
-/* Default VLAN of a port, two ports per register, even port in low half. */
+/* Default VLAN of a port; one 12-bit VID per port, two ports per register. */
 static void rtl8197f_intsw_pvid(struct rtl8197f_eth *priv, unsigned int port,
 				u16 vid)
 {
-	unsigned int reg = RTL8197F_SW_PVCR(port >> 1);
 	unsigned int shift = (port & 1) ? 16 : 0;
-	u32 val = rtl8197f_sw_r(priv, reg);
+	u32 val = rtl8197f_sw_r(priv, RTL8197F_SW_PVCR(port >> 1));
 
-	val &= ~(0xfff << shift);
-	val |= (u32)(vid & 0xfff) << shift;
-	rtl8197f_sw_w(priv, val, reg);
+	val &= ~(RTL8197F_SW_PVID_MASK << shift);
+	val |= ((u32)vid & RTL8197F_SW_PVID_MASK) << shift;
+	rtl8197f_sw_w(priv, val, RTL8197F_SW_PVCR(port >> 1));
 }
 
 /*
  * Set up the switch core as a two-port bridge between the MAC (port 8)
  * and the RGMII trunk to the external switch (port 0).
  *
- * The external RTL8367RB adds an eight-byte DSA tag with EtherType
- * 0x8899, which the switch core does not parse as a VLAN tag, so frames
- * travel as untagged traffic between ports 0 and 8 and are classified by
- * the port default VLAN.  Both CPU-tag bits in P0GMIICR are left clear:
- * stripping the tag here would hide it from the rtl8_4 tagger.
+ * The external RTL8367RB runs in CPU-tag mode: its 8-byte rtl8_4 tag
+ * (EtherType 0x8899 right after the source MAC) carries the source port
+ * on receive and the destination port mask on transmit.  The switch core
+ * only has to forward those frames between port 0 and port 8 unchanged,
+ * so both ports are untagged members of one VLAN with the same PVID and
+ * the CPU-tag bits in P0GMIICR stay clear.  Bit 25 would strip the first
+ * four bytes of the tag on receive, leaving an invalid EtherType.
  */
 static int rtl8197f_intsw_setup(struct rtl8197f_eth *priv)
 {
@@ -941,6 +1004,11 @@ static int rtl8197f_intsw_setup(struct rtl8197f_eth *priv)
 	 */
 	rtl8197f_sw_w(priv, 0x8500ffff, 0x4004);
 	rtl8197f_sw_w(priv, 0x00000001, 0x4100);
+	/*
+	 * P0GMIICR: both CPU-tag bits stay clear, so the core does not
+	 * touch the external switch's 8-byte rtl8_4 tag.  Router mode
+	 * (MACCR1) stays off as well.
+	 */
 	rtl8197f_sw_w(priv, 0x00037d57, 0x414c);
 	rtl8197f_sw_w(priv, 0x00000001, 0x4204);
 	rtl8197f_sw_w(priv, 0x03007f7f, 0x4234);
@@ -953,8 +1021,8 @@ static int rtl8197f_intsw_setup(struct rtl8197f_eth *priv)
 			      RTL8197F_SW_PCRP(pcrp[i].port));
 
 	ret = rtl8197f_intsw_vlan_write(priv, RTL8197F_SW_VID,
-					RTL8197F_SW_PASSTHRU_MASK,
-					RTL8197F_SW_PASSTHRU_MASK, 0);
+					RTL8197F_SW_TRUNK_MEMBER,
+					RTL8197F_SW_TRUNK_UNTAG, 0);
 	if (ret) {
 		dev_err(priv->dev, "switch core VLAN write failed: %d\n", ret);
 		return ret;
@@ -964,10 +1032,8 @@ static int rtl8197f_intsw_setup(struct rtl8197f_eth *priv)
 	rtl8197f_intsw_pvid(priv, RTL8197F_SW_CPU_PORT, RTL8197F_SW_VID);
 
 	ret = rtl8197f_intsw_l2_cpu(priv, priv->ndev->dev_addr, 0);
-	if (ret) {
-		dev_err(priv->dev, "switch core L2 write failed: %d\n", ret);
-		return ret;
-	}
+	if (ret)
+		goto err_l2;
 
 	/*
 	 * This register is cleared by the other writes above and must be
@@ -976,6 +1042,10 @@ static int rtl8197f_intsw_setup(struct rtl8197f_eth *priv)
 	rtl8197f_sw_w(priv, 0x4000ffff, 0x4008);
 
 	return 0;
+
+err_l2:
+	dev_err(priv->dev, "switch core L2 write failed: %d\n", ret);
+	return ret;
 }
 
 static int rtl8197f_probe(struct platform_device *pdev)
@@ -1014,8 +1084,7 @@ static int rtl8197f_probe(struct platform_device *pdev)
 		return ret;
 
 	ndev->netdev_ops = &rtl8197f_netdev_ops;
-	ndev->max_mtu = RTL8197F_MAX_FRAME - ETH_HLEN - VLAN_HLEN -
-			ETH_FCS_LEN;
+	ndev->max_mtu = RTL8197F_MAX_FRAME - ETH_HLEN - ETH_FCS_LEN;
 
 	netif_napi_add(ndev, &priv->napi, rtl8197f_poll);
 

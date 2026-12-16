@@ -728,6 +728,8 @@ config MACH_REALTEK_RTL8197F
 	select SYS_SUPPORTS_LITTLE_ENDIAN
 	select BOOT_RAW
 	select USE_OF
+	select SYS_HAS_EARLY_PRINTK
+	select USE_GENERIC_EARLY_PRINTK_8250
 	help
 	  Support for machines based on the Realtek RTL8197F router SoC.
 	  This is a little-endian MIPS 24KEc based platform with an

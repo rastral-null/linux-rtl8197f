@@ -720,6 +720,7 @@ config MACH_REALTEK_RTL8197F
 	select BUILTIN_DTB
 	select COMMON_CLK
 	select DMA_NONCOHERENT
+	select HAVE_PCI
 	select IRQ_MIPS_CPU
 	select CSRC_R4K
 	select CEVT_R4K
@@ -3044,6 +3045,15 @@ config PCI_DRIVERS_LEGACY
 	def_bool !PCI_DRIVERS_GENERIC
 	select NO_GENERIC_PCI_IOPORT_MAP
 	select PCI_DOMAINS if PCI
+
+config PCI_RTL8197F
+	bool "Realtek RTL8197F PCIe host controller"
+	depends on MACH_REALTEK_RTL8197F && PCI
+	help
+	  Support for the PCIe host controller integrated in the
+	  Realtek RTL8197F router SoC.  The controller exposes the
+	  root complex and endpoint configuration windows and uses
+	  the legacy MIPS PCI interface.
 
 #
 # ISA support is now enabled via select.  Too many systems still have the one

@@ -121,6 +121,33 @@
 	};
 
 	/*
+	 * PCIe host controller and the 5 GHz RTL8812FE radio on its bus.
+	 * The controller needs its SoC clocks and PHY enabled before its
+	 * register windows can be accessed; the driver does that.
+	 */
+	pcie0: pcie@18b00000 {
+		compatible = "realtek,rtl8197f-pcie";
+		device_type = "pci";
+		#address-cells = <3>;
+		#size-cells = <2>;
+
+		reg = <0x18b00000 0x1000>,
+		      <0x18b01000 0x1000>,
+		      <0x18b10000 0x1000>,
+		      <0x18b11000 0x1000>;
+		reg-names = "rc_cfg", "rc_ext", "dev_cfg0", "dev_cfg1";
+
+		ranges = <0x02000000 0 0x00000000 0x19000000 0 0x01000000>,
+			 <0x01000000 0 0x00000000 0x18c00000 0 0x00200000>;
+
+		bus-range = <0 255>;
+		interrupt-parent = <&intc>;
+		interrupts = <21 2>;
+
+		status = "disabled";
+	};
+
+	/*
 	 * The SPI controller has a register window and a 32 MiB memory
 	 * window through which the flash is mapped linearly.  The second
 	 * window lies outside the SoC register range, which is why this

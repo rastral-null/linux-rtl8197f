@@ -18768,6 +18768,7 @@ F:	Documentation/devicetree/bindings/spi/realtek,sheipa-spi.yaml
 F:	arch/mips/boot/dts/realtek/rtl8197f.dtsi
 F:	arch/mips/boot/dts/realtek/transerv_ts7022.dts
 F:	arch/mips/generic/board-realtek-rtl8197f.c
+F:	arch/mips/pci/pci-rtl8197f.c
 F:	drivers/irqchip/irq-realtek-rtl8197f.c
 F:	drivers/net/ethernet/realtek/rtl8197f_eth.c
 F:	drivers/spi/spi-sheipa.c

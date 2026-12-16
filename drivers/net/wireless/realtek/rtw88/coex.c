@@ -2762,6 +2762,9 @@ static void __rtw_coex_init_hw_config(struct rtw_dev *rtwdev, bool wifi_only)
 
 void rtw_coex_power_on_setting(struct rtw_dev *rtwdev)
 {
+	/* RTL8812F has a different coex engine; skip the 8822C setup. */
+	if (rtwdev->chip->id == RTW_CHIP_TYPE_8812F)
+		return;
 	struct rtw_coex *coex = &rtwdev->coex;
 	u8 table_case = 1;
 
@@ -2795,6 +2798,9 @@ EXPORT_SYMBOL(rtw_coex_power_off_setting);
 
 void rtw_coex_init_hw_config(struct rtw_dev *rtwdev, bool wifi_only)
 {
+	/* RTL8812F has a different coex engine; skip the 8822C setup. */
+	if (rtwdev->chip->id == RTW_CHIP_TYPE_8812F)
+		return;
 	__rtw_coex_init_hw_config(rtwdev, wifi_only);
 }
 EXPORT_SYMBOL(rtw_coex_init_hw_config);

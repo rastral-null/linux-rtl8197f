@@ -25,6 +25,12 @@ rtw88_core-$(CONFIG_RTW88_LEDS) += led.o
 obj-$(CONFIG_RTW88_8822B)	+= rtw88_8822b.o
 rtw88_8822b-objs		:= rtw8822b.o rtw8822b_table.o
 
+obj-$(CONFIG_RTW88_8812F)	+= rtw88_8812f.o
+rtw88_8812f-objs		:= rtw8812f.o rtw8812f_table.o
+
+obj-$(CONFIG_RTW88_8812FE)	+= rtw88_8812fe.o
+rtw88_8812fe-objs		:= rtw8812fe.o
+
 obj-$(CONFIG_RTW88_8822BE)	+= rtw88_8822be.o
 rtw88_8822be-objs		:= rtw8822be.o
 

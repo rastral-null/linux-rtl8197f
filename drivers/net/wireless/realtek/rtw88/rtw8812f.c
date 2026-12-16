@@ -3224,10 +3224,11 @@ static void rtw8812f_dpk_set_gnt_wl(struct rtw_dev *rtwdev, bool is_before_k)
 
 	if (is_before_k) {
 		dpk_info->gnt_control = rtw_read32(rtwdev, 0x70);
-		dpk_info->gnt_value = rtw_coex_read_indirect_reg(rtwdev, 0x38);
 		rtw_write32_mask(rtwdev, 0x70, BIT(26), 0x1);
-		if (rtwdev->chip->ltecoex_addr)
+		if (rtwdev->chip->ltecoex_addr) {
+			dpk_info->gnt_value = rtw_coex_read_indirect_reg(rtwdev, 0x38);
 			rtw_coex_write_indirect_reg(rtwdev, 0x38, MASKBYTE1, 0x77);
+		}
 	} else {
 		if (rtwdev->chip->ltecoex_addr)
 			rtw_coex_write_indirect_reg(rtwdev, 0x38, MASKDWORD,

@@ -138,7 +138,7 @@ static void sheipa_set_mode(struct sheipa_spi *spi, u32 tmod)
 
 	val &= ~(SHEIPA_CTRLR0_TMOD | SHEIPA_CTRLR0_ADDR_CH |
 		 SHEIPA_CTRLR0_DATA_CH);
-	val |= tmod;
+	val |= FIELD_PREP(SHEIPA_CTRLR0_TMOD, tmod);
 	sheipa_write(spi, SHEIPA_REG_CTRLR0, val);
 }
 

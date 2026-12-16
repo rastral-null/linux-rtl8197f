@@ -8,6 +8,7 @@
 #include <linux/irqflags.h>
 #include <linux/types.h>
 
+#include <asm/bootinfo.h>
 #include <asm/idle.h>
 #include <asm/machine.h>
 #include <asm/reboot.h>
@@ -63,6 +64,7 @@ static int __init rtl8197f_init(void)
 	void __iomem *sysc;
 
 	_machine_restart = rtl8197f_machine_restart;
+	system_type = "Realtek RTL8197F";
 
 	sysc = ioremap(RTL8197F_SYSC_BASE, 0x1000);
 	if (!sysc)

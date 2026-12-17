@@ -17,7 +17,7 @@ void rtw_set_channel_mac(struct rtw_dev *rtwdev, u8 channel, u8 bw,
 	u8 value8;
 
 	txsc20 = primary_ch_idx;
-	if (bw == RTW_CHANNEL_WIDTH_80) {
+	if (bw >= RTW_CHANNEL_WIDTH_40) {
 		if (txsc20 == RTW_SC_20_UPPER || txsc20 == RTW_SC_20_UPMOST)
 			txsc40 = RTW_SC_40_UPPER;
 		else

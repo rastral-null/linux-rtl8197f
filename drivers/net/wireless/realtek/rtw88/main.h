@@ -617,6 +617,7 @@ struct rtw_tx_pkt_info {
 	u8 rate;
 	u8 qsel;
 	u8 bw;
+	u8 data_sc;
 	u8 sec_type;
 	u8 sn;
 	bool ampdu_en;

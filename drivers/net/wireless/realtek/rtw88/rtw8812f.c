@@ -29,10 +29,10 @@ static int rtw8812f_read_efuse(struct rtw_dev *rtwdev, u8 *log_map)
 	struct rtw_efuse *efuse = &rtwdev->efuse;
 	int i;
 
-	/* The TS-7022 PCIe RTL8812F radio is wired for RFE type 3;
+	/* The TS-7022 PCIe RTL8812F slot is configured as RFE type 0;
 	 * its MAC efuse only carries the station address and factory data.
 	 */
-	efuse->rfe_option = 3;
+	efuse->rfe_option = 0;
 	efuse->rf_board_option = 0;
 	efuse->crystal_cap = 0;
 	efuse->channel_plan = 0x7f;
@@ -891,11 +891,18 @@ static bool rtw8812f_dac_cal_restore(struct rtw_dev *rtwdev)
 	if (!check_hw_ready(rtwdev, 0x2808, 0x7fff80, 0xffff) ||
 	    !check_hw_ready(rtwdev, 0x2834, 0x7fff80, 0xffff) ||
 	    !check_hw_ready(rtwdev, 0x4508, 0x7fff80, 0xffff) ||
-	    !check_hw_ready(rtwdev, 0x4534, 0x7fff80, 0xffff))
+	    !check_hw_ready(rtwdev, 0x4534, 0x7fff80, 0xffff)) {
+		rtw_write32(rtwdev, 0x1860, temp[0]);
+		rtw_write32(rtwdev, 0x4160, temp[1]);
+		rtw_write32(rtwdev, 0x9b4, temp[2]);
 		return false;
+	}
 
 	if (!__rtw8812f_dac_cal_restore(rtwdev)) {
 		rtw_err(rtwdev, "failed to restore dack vectors\n");
+		rtw_write32(rtwdev, 0x1860, temp[0]);
+		rtw_write32(rtwdev, 0x4160, temp[1]);
+		rtw_write32(rtwdev, 0x9b4, temp[2]);
 		return false;
 	}
 
@@ -1794,7 +1801,7 @@ static void rtw8812f_txgapk(struct rtw_dev *rtwdev)
 				      bb_reg_backup, ARRAY_SIZE(bb_reg));
 }
 
-static void rtw8812f_do_gapk(struct rtw_dev *rtwdev)
+static void __maybe_unused rtw8812f_do_gapk(struct rtw_dev *rtwdev)
 {
 	struct rtw_dm_info *dm = &rtwdev->dm_info;
 
@@ -2158,6 +2165,14 @@ static int rtw8812f_mac_postinit(struct rtw_dev *rtwdev)
 	rtw_write8(rtwdev, 0x42a, 0x0b);
 	rtw_write8(rtwdev, 0x42b, 0x0b);
 
+	/* Vendor postinit tail: duplicate CTS/RTS and TRX control. */
+	rtw_write16(rtwdev, REG_RRSR, 0x1ff);
+	rtw_write16_set(rtwdev, 0x520, BIT(12));
+	rtw_write8(rtwdev, 0x51a, 0x18);
+	rtw_write8(rtwdev, 0x442, 0x40);
+	rtw_write8(rtwdev, 0x480, 0x20);
+	rtw_write16(rtwdev, 0x63e, 0x1212);
+
 	rtw8812f_do_lck(rtwdev);
 
 	return 0;
@@ -2315,6 +2330,7 @@ static void rtw8812f_set_channel_bb(struct rtw_dev *rtwdev, u8 channel, u8 bw,
 		rtw_write32_set(rtwdev, REG_TXF4, BIT(20));
 		rtw_write32_clr(rtwdev, REG_CCK_CHECK, BIT_CHECK_CCK_EN);
 		rtw_write32_clr(rtwdev, REG_CCKTXONLY, BIT_BB_CCK_CHECK_EN);
+		rtw_write32_set(rtwdev, REG_TXDFIR0, BIT(28));
 
 		switch (bw) {
 		case RTW_CHANNEL_WIDTH_20:
@@ -2380,6 +2396,7 @@ static void rtw8812f_set_channel_bb(struct rtw_dev *rtwdev, u8 channel, u8 bw,
 		rtw_write32_clr(rtwdev, REG_TXF4, BIT(20));
 		rtw_write32_mask(rtwdev, REG_CCAMSK, 0x3F000000, 0x22);
 		rtw_write32_mask(rtwdev, REG_TXDFIR0, 0x70, 0x3);
+		rtw_write32_clr(rtwdev, REG_TXDFIR0, BIT(28));
 		if (IS_CH_5G_BAND_1(channel) || IS_CH_5G_BAND_2(channel)) {
 			rtw_write32_mask(rtwdev, REG_RXAGCCTL0, BITS_RXAGC_OFDM,
 					 0x1);
@@ -2487,6 +2504,10 @@ static void rtw8812f_set_channel(struct rtw_dev *rtwdev, u8 channel, u8 bw,
 	rtw8812f_set_channel_rf(rtwdev, channel, bw);
 	rtw8812f_bb_reset(rtwdev);
 	rtw8812f_toggle_igi(rtwdev);
+
+	rtwdev->dm_info.rrsr_val_init = IS_CH_5G_BAND(channel) ?
+					 RRSR_INIT_5G : RRSR_INIT_2G;
+	rtw_write32(rtwdev, REG_RRSR, rtwdev->dm_info.rrsr_val_init);
 }
 
 static void rtw8812f_config_ofdm_rx_path(struct rtw_dev *rtwdev, u8 rx_path)
@@ -2945,7 +2966,7 @@ static void rtw8812f_do_lck(struct rtw_dev *rtwdev)
 	rtw_write_rf(rtwdev, RF_PATH_A, RF_FAST_LCK, RFREG_MASK, 0x0f000);
 }
 
-static void rtw8812f_do_iqk(struct rtw_dev *rtwdev)
+static void __maybe_unused rtw8812f_do_iqk(struct rtw_dev *rtwdev)
 {
 	struct rtw_iqk_para para = {0};
 	u8 iqk_chk;
@@ -4187,7 +4208,7 @@ static bool rtw8812f_dpk_reload(struct rtw_dev *rtwdev)
 	return dpk_info->is_reload;
 }
 
-static void rtw8812f_do_dpk(struct rtw_dev *rtwdev)
+static void __maybe_unused rtw8812f_do_dpk(struct rtw_dev *rtwdev)
 {
 	struct rtw_dpk_info *dpk_info = &rtwdev->dm_info.dpk_info;
 	struct rtw_backup_info bckp[DPK_BB_REG_NUM];
@@ -4231,10 +4252,10 @@ static void rtw8812f_do_dpk(struct rtw_dev *rtwdev)
 
 static void rtw8812f_phy_calibration(struct rtw_dev *rtwdev)
 {
+	/* GAPK/IQK/DPK are not supported yet on RTL8812F; running them
+	 * leaves the RF state corrupted on subsequent AP starts.
+	 */
 	rtw8812f_rfk_power_save(rtwdev, false);
-	rtw8812f_do_gapk(rtwdev);
-	rtw8812f_do_iqk(rtwdev);
-	rtw8812f_do_dpk(rtwdev);
 	rtw8812f_rfk_power_save(rtwdev, true);
 }
 
@@ -4528,8 +4549,7 @@ static void __rtw8812f_pwr_track(struct rtw_dev *rtwdev)
 
 	for (i = 0; i < rtwdev->hal.rf_path_num; i++)
 		rtw8812f_pwr_track_stats(rtwdev, i);
-	if (rtw_phy_pwrtrack_need_lck(rtwdev))
-		rtw8812f_do_lck(rtwdev);
+	/* Runtime LCK is not used on RTL8812F; it disrupts TX on this board. */
 	for (i = 0; i < rtwdev->hal.rf_path_num; i++)
 		rtw8812f_pwr_track_path(rtwdev, &swing_table, i);
 }
@@ -4563,18 +4583,22 @@ static void rtw8812f_adaptivity_init(struct rtw_dev *rtwdev)
 {
 	rtw_phy_set_edcca_th(rtwdev, RTW8812F_EDCCA_MAX, RTW8812F_EDCCA_MAX);
 
+	/* use the dcnf_out debug port for the EDCCA adaptivity report */
+	rtw_write32_mask(rtwdev, REG_EDCCA_SOURCE, BIT_SOURCE_OPTION,
+			 RTW8812F_EDCCA_SRC_DEF);
+
 	/* mac edcca state setting */
 	rtw_write32_clr(rtwdev, REG_TX_PTCL_CTRL, BIT_DIS_EDCCA);
 	rtw_write32_set(rtwdev, REG_RD_CTRL, BIT_EDCCA_MSK_CNTDOWN_EN);
 
-	/* edcca decistion opt */
+	/* edcca decision opt */
 	rtw_write32_clr(rtwdev, REG_EDCCA_DECISION, BIT_EDCCA_OPTION);
 }
 
 static void rtw8812f_adaptivity(struct rtw_dev *rtwdev)
 {
 	struct rtw_dm_info *dm_info = &rtwdev->dm_info;
-	s8 l2h, h2l;
+	s8 l2h, h2l, l2h_dyn_min;
 	u8 igi;
 
 	igi = dm_info->igi_history[0];
@@ -4582,10 +4606,11 @@ static void rtw8812f_adaptivity(struct rtw_dev *rtwdev)
 		l2h = max_t(s8, igi + EDCCA_IGI_L2H_DIFF, EDCCA_TH_L2H_LB);
 		h2l = l2h - EDCCA_L2H_H2L_DIFF_NORMAL;
 	} else {
-		if (igi < dm_info->l2h_th_ini - EDCCA_ADC_BACKOFF)
-			l2h = igi + EDCCA_ADC_BACKOFF;
+		if (rtwdev->regd.dfs_region == NL80211_DFS_JP)
+			l2h_dyn_min = dm_info->l2h_th_ini + EDCCA_IGI_BASE;
 		else
-			l2h = dm_info->l2h_th_ini;
+			l2h_dyn_min = RTW8812F_EDCCA_MAX;
+		l2h = min_t(s8, igi, l2h_dyn_min);
 		h2l = l2h - EDCCA_L2H_H2L_DIFF;
 	}
 
@@ -5110,10 +5135,10 @@ static const struct rtw_rfe_def rtw8812f_rfe_defs[] = {
 
 static const struct rtw_hw_reg_offset rtw8812f_edcca_th[] = {
 	[EDCCA_TH_L2H_IDX] = {
-		{.addr = 0x84c, .mask = MASKBYTE2}, .offset = 0x80
+		{.addr = REG_DYMTHMIN, .mask = MASKBYTE0}, .offset = 0
 	},
 	[EDCCA_TH_H2L_IDX] = {
-		{.addr = 0x84c, .mask = MASKBYTE3}, .offset = 0x80
+		{.addr = REG_DYMTHMIN, .mask = MASKBYTE1}, .offset = 0
 	},
 };
 
@@ -5215,8 +5240,8 @@ const struct rtw_chip_info rtw8812f_hw_spec = {
 	.rx_ldpc = true,
 	.tx_stbc = true,
 	.edcca_th = rtw8812f_edcca_th,
-	.l2h_th_ini_cs = 60,
-	.l2h_th_ini_ad = 45,
+	.l2h_th_ini_cs = 10,
+	.l2h_th_ini_ad = -17,
 	.ampdu_density = IEEE80211_HT_MPDU_DENSITY_2,
 
 	.max_scan_ie_len = (RTW_PROBE_PG_CNT - 1) * TX_PAGE_SIZE,

@@ -76,7 +76,8 @@ void rtw_tx_fill_tx_desc(struct rtw_dev *rtwdev,
 	tx_desc->w5 = le32_encode_bits(pkt_info->short_gi, RTW_TX_DESC_W5_DATA_SHORT) |
 		      le32_encode_bits(pkt_info->bw, RTW_TX_DESC_W5_DATA_BW) |
 		      le32_encode_bits(pkt_info->ldpc, RTW_TX_DESC_W5_DATA_LDPC) |
-		      le32_encode_bits(pkt_info->stbc, RTW_TX_DESC_W5_DATA_STBC);
+		      le32_encode_bits(pkt_info->stbc, RTW_TX_DESC_W5_DATA_STBC) |
+		      le32_encode_bits(pkt_info->data_sc, GENMASK(3, 0));
 
 	tx_desc->w6 = le32_encode_bits(pkt_info->sn, RTW_TX_DESC_W6_SW_DEFINE);
 
@@ -451,6 +452,15 @@ void rtw_tx_pkt_info_update(struct rtw_dev *rtwdev,
 	rtw_tx_stats(rtwdev, vif, skb);
 }
 
+static u8 rtw_tx_data_sc(struct rtw_dev *rtwdev)
+{
+	struct rtw_hal *hal = &rtwdev->hal;
+
+	if (hal->current_band_width != RTW_CHANNEL_WIDTH_40)
+		return 0;
+	return hal->primary_channel < hal->current_channel ? 1 : 2;
+}
+
 void rtw_tx_rsvd_page_pkt_info_update(struct rtw_dev *rtwdev,
 				      struct rtw_tx_pkt_info *pkt_info,
 				      struct sk_buff *skb,
@@ -488,6 +498,7 @@ void rtw_tx_rsvd_page_pkt_info_update(struct rtw_dev *rtwdev,
 		struct rtw_rsvd_page *rsvd_pkt;
 		int hdr_len;
 
+		pkt_info->data_sc = rtw_tx_data_sc(rtwdev);
 		rsvd_pkt = list_first_entry_or_null(&rtwdev->rsvd_page_list,
 						    struct rtw_rsvd_page,
 						    build_list);

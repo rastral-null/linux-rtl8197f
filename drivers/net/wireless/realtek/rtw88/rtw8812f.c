@@ -4496,87 +4496,11 @@ static void rtw8812f_phy_cck_pd_set(struct rtw_dev *rtwdev, u8 new_lvl)
 	dm_info->cck_pd_lv[bw][nrx] = new_lvl;
 }
 
-#define PWR_TRACK_MASK 0x7f
-static void rtw8812f_pwrtrack_set(struct rtw_dev *rtwdev, u8 rf_path)
-{
-	struct rtw_dm_info *dm_info = &rtwdev->dm_info;
-
-	switch (rf_path) {
-	case RF_PATH_A:
-		rtw_write32_mask(rtwdev, 0x18a0, PWR_TRACK_MASK,
-				 dm_info->delta_power_index[rf_path]);
-		break;
-	case RF_PATH_B:
-		rtw_write32_mask(rtwdev, 0x41a0, PWR_TRACK_MASK,
-				 dm_info->delta_power_index[rf_path]);
-		break;
-	default:
-		break;
-	}
-}
-
-static void rtw8812f_pwr_track_stats(struct rtw_dev *rtwdev, u8 path)
-{
-	u8 thermal_value;
-
-	if (rtwdev->efuse.thermal_meter[path] == 0xff)
-		return;
-
-	thermal_value = rtw_read_rf(rtwdev, path, RF_T_METER, 0x7e);
-	rtw_phy_pwrtrack_avg(rtwdev, thermal_value, path);
-}
-
-static void rtw8812f_pwr_track_path(struct rtw_dev *rtwdev,
-				    struct rtw_swing_table *swing_table,
-				    u8 path)
-{
-	struct rtw_dm_info *dm_info = &rtwdev->dm_info;
-	u8 delta;
-
-	delta = rtw_phy_pwrtrack_get_delta(rtwdev, path);
-	dm_info->delta_power_index[path] =
-		rtw_phy_pwrtrack_get_pwridx(rtwdev, swing_table, path, path,
-					    delta);
-	rtw8812f_pwrtrack_set(rtwdev, path);
-}
-
-static void __rtw8812f_pwr_track(struct rtw_dev *rtwdev)
-{
-	struct rtw_swing_table swing_table;
-	u8 i;
-
-	rtw_phy_config_swing_table(rtwdev, &swing_table);
-
-	for (i = 0; i < rtwdev->hal.rf_path_num; i++)
-		rtw8812f_pwr_track_stats(rtwdev, i);
-	/* Runtime LCK is not used on RTL8812F; it disrupts TX on this board. */
-	for (i = 0; i < rtwdev->hal.rf_path_num; i++)
-		rtw8812f_pwr_track_path(rtwdev, &swing_table, i);
-}
-
 static void rtw8812f_pwr_track(struct rtw_dev *rtwdev)
 {
-	struct rtw_efuse *efuse = &rtwdev->efuse;
-	struct rtw_dm_info *dm_info = &rtwdev->dm_info;
-
-	if (efuse->power_track_type != 0)
-		return;
-
-	if (!dm_info->pwr_trk_triggered) {
-		rtw_write_rf(rtwdev, RF_PATH_A, RF_T_METER, BIT(19), 0x01);
-		rtw_write_rf(rtwdev, RF_PATH_A, RF_T_METER, BIT(19), 0x00);
-		rtw_write_rf(rtwdev, RF_PATH_A, RF_T_METER, BIT(19), 0x01);
-
-		rtw_write_rf(rtwdev, RF_PATH_B, RF_T_METER, BIT(19), 0x01);
-		rtw_write_rf(rtwdev, RF_PATH_B, RF_T_METER, BIT(19), 0x00);
-		rtw_write_rf(rtwdev, RF_PATH_B, RF_T_METER, BIT(19), 0x01);
-
-		dm_info->pwr_trk_triggered = true;
-		return;
-	}
-
-	__rtw8812f_pwr_track(rtwdev);
-	dm_info->pwr_trk_triggered = false;
+	/* Vendor phydm does not enable HAL_RF_TX_PWR_TRACK on RTL8812F;
+	 * runtime thermal tracking and LCK are not used on this chip.
+	 */
 }
 
 static void rtw8812f_adaptivity_init(struct rtw_dev *rtwdev)

@@ -28,7 +28,7 @@
 
 	chosen {
 		stdout-path = "serial0:38400n8";
-		bootargs = "console=ttyS0,38400n8 root=/dev/mtdblock2 rootfstype=squashfs rootwait";
+		bootargs = "console=ttyS0,38400n8 root=/dev/mtdblock4 rootfstype=squashfs rootwait";
 	};
 
 	leds {
@@ -198,8 +198,13 @@
 			#size-cells = <1>;
 
 			partition@0 {
-				label = "boot";
-				reg = <0x000000 0x030000>;
+				label = "u-boot-spl";
+				reg = <0x000000 0x020000>;
+			};
+
+			partition@20000 {
+				label = "factory";
+				reg = <0x020000 0x010000>;
 				read-only;
 
 				nvmem-layout {
@@ -208,31 +213,35 @@
 					#size-cells = <1>;
 
 					/*
-					 * First entry of the board
-					 * configuration block, the base MAC
-					 * address of the device.
+					 * Base MAC address of the device,
+					 * relative to the factory partition.
 					 */
-					mac_factory: macaddr@20007 {
+					mac_factory: macaddr@7 {
 						compatible = "mac-base";
-						reg = <0x20007 0x6>;
+						reg = <0x7 0x6>;
 						#nvmem-cell-cells = <1>;
 					};
 				};
 			};
 
 			partition@30000 {
+				label = "u-boot";
+				reg = <0x030000 0x070000>;
+			};
+
+			partition@a0000 {
 				label = "kernel";
-				reg = <0x030000 0x240000>;
+				reg = <0x000a0000 0x00280000>;
 			};
 
-			partition@270000 {
+			partition@320000 {
 				label = "rootfs";
-				reg = <0x270000 0x390000>;
+				reg = <0x00320000 0x00390000>;
 			};
 
-			partition@600000 {
+			partition@6b0000 {
 				label = "rootfs_data";
-				reg = <0x600000 0xa00000>;
+				reg = <0x006b0000 0x00950000>;
 			};
 		};
 	};

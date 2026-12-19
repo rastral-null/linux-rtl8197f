@@ -77,6 +77,7 @@ static int rtw_mac_pre_system_cfg(struct rtw_dev *rtwdev)
 
 	switch (rtw_hci_type(rtwdev)) {
 	case RTW_HCI_TYPE_PCIE:
+	case RTW_HCI_TYPE_MMIO:
 		rtw_write32_set(rtwdev, REG_HCI_OPT_CTRL, BIT_USB_SUS_DIS);
 		break;
 	case RTW_HCI_TYPE_SDIO:
@@ -241,6 +242,7 @@ int rtw_pwr_seq_parser(struct rtw_dev *rtwdev,
 	cut_mask = cut_version_to_mask(cut);
 	switch (rtw_hci_type(rtwdev)) {
 	case RTW_HCI_TYPE_PCIE:
+	case RTW_HCI_TYPE_MMIO:
 		intf_mask = RTW_PWR_INTF_PCI_MSK;
 		break;
 	case RTW_HCI_TYPE_USB:
@@ -1092,6 +1094,7 @@ static int txdma_queue_mapping(struct rtw_dev *rtwdev)
 
 	switch (rtw_hci_type(rtwdev)) {
 	case RTW_HCI_TYPE_PCIE:
+	case RTW_HCI_TYPE_MMIO:
 		rqpn = &chip->rqpn_table[1];
 		break;
 	case RTW_HCI_TYPE_USB:
@@ -1271,6 +1274,7 @@ static int priority_queue_cfg(struct rtw_dev *rtwdev)
 
 	switch (rtw_hci_type(rtwdev)) {
 	case RTW_HCI_TYPE_PCIE:
+	case RTW_HCI_TYPE_MMIO:
 		pg_tbl = &chip->page_table[1];
 		break;
 	case RTW_HCI_TYPE_USB:

@@ -20,6 +20,9 @@ config RTW88_PCI
 config RTW88_SDIO
 	tristate
 
+config RTW88_MMIO
+	tristate
+
 config RTW88_USB
 	tristate
 

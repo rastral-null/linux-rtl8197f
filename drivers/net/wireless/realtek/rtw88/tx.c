@@ -211,7 +211,8 @@ void rtw_tx_report_enqueue(struct rtw_dev *rtwdev, struct sk_buff *skb, u8 sn)
 	__skb_queue_tail(&tx_report->queue, skb);
 	spin_unlock_irqrestore(&tx_report->q_lock, flags);
 
-	if (rtwdev->hci.type == RTW_HCI_TYPE_PCIE)
+	if (rtwdev->hci.type == RTW_HCI_TYPE_PCIE ||
+	    rtwdev->hci.type == RTW_HCI_TYPE_MMIO)
 		timeout = RTW_TX_PROBE_TIMEOUT_SHORT;
 	else
 		timeout = RTW_TX_PROBE_TIMEOUT_LONG;

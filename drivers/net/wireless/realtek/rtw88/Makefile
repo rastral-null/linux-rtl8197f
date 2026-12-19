@@ -123,3 +123,6 @@ rtw88_sdio-objs			:= sdio.o
 
 obj-$(CONFIG_RTW88_USB)		+= rtw88_usb.o
 rtw88_usb-objs			:= usb.o
+
+obj-$(CONFIG_RTW88_MMIO)		+= rtw88_mmio.o
+rtw88_mmio-objs			:= mmio.o

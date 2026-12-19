@@ -121,6 +121,24 @@
 	};
 
 	/*
+	 * Integrated RTL8197G 2.4 GHz 802.11n MAC/BB/RF.
+	 *
+	 * The MAC registers live at 0x18640000.  The system controller
+	 * window is needed to enable the Wi-Fi clock/reset gate in
+	 * SYS+0x64 before any MAC register is accessed.
+	 */
+	wifi: wifi@18640000 {
+		compatible = "realtek,rtl8197g-wifi";
+		reg = <0x18640000 0x10000>, <0x18000000 0x1000>;
+		reg-names = "mac", "sys";
+
+		interrupt-parent = <&intc>;
+		interrupts = <29 3>;
+
+		status = "disabled";
+	};
+
+	/*
 	 * PCIe host controller and the 5 GHz RTL8812FE radio on its bus.
 	 * The controller needs its SoC clocks and PHY enabled before its
 	 * register windows can be accessed; the driver does that.

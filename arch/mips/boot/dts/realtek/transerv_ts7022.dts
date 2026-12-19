@@ -251,6 +251,13 @@
 	status = "okay";
 };
 
+&wifi {
+	/* Second MAC in the factory block: base MAC + 1. */
+	nvmem-cells = <&mac_factory 1>;
+	nvmem-cell-names = "mac-address";
+	status = "okay";
+};
+
 &uart0 {
 	status = "okay";
 };

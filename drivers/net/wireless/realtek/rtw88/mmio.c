@@ -1287,8 +1287,7 @@ static int rtw_mmio_request_irq(struct rtw_dev *rtwdev,
 	return ret;
 }
 
-static void rtw_mmio_free_irq(struct rtw_dev *rtwdev,
-			      struct platform_device *pdev)
+static void rtw_mmio_free_irq(struct rtw_dev *rtwdev)
 {
 	struct rtw_mmio *rtwmmio = (struct rtw_mmio *)rtwdev->priv;
 
@@ -1355,8 +1354,8 @@ static void rtw_mmio_napi_deinit(struct rtw_dev *rtwdev)
 	free_netdev(rtwmmio->netdev);
 }
 
-int rtw_mmio_probe(struct platform_device *pdev,
-		   const struct rtw_chip_info *chip)
+struct ieee80211_hw *rtw_mmio_probe(struct platform_device *pdev,
+				    const struct rtw_chip_info *chip)
 {
 	struct ieee80211_hw *hw;
 	struct rtw_dev *rtwdev;
@@ -1368,7 +1367,7 @@ int rtw_mmio_probe(struct platform_device *pdev,
 	hw = ieee80211_alloc_hw(drv_data_size, &rtw_ops);
 	if (!hw) {
 		dev_err(&pdev->dev, "failed to allocate hw\n");
-		return -ENOMEM;
+		return ERR_PTR(-ENOMEM);
 	}
 
 	rtwdev = hw->priv;
@@ -1418,9 +1417,7 @@ int rtw_mmio_probe(struct platform_device *pdev,
 		goto err_destroy_mmio;
 	}
 
-	platform_set_drvdata(pdev, hw);
-
-	return 0;
+	return hw;
 
 err_destroy_mmio:
 	rtw_mmio_napi_deinit(rtwdev);
@@ -1434,13 +1431,12 @@ err_deinit_core:
 err_release_hw:
 	ieee80211_free_hw(hw);
 
-	return ret;
+	return ERR_PTR(ret);
 }
 EXPORT_SYMBOL(rtw_mmio_probe);
 
-void rtw_mmio_remove(struct platform_device *pdev)
+void rtw_mmio_remove(struct ieee80211_hw *hw)
 {
-	struct ieee80211_hw *hw = platform_get_drvdata(pdev);
 	struct rtw_dev *rtwdev;
 	struct rtw_mmio *rtwmmio;
 
@@ -1453,16 +1449,15 @@ void rtw_mmio_remove(struct platform_device *pdev)
 	rtw_unregister_hw(rtwdev, hw);
 	rtw_mmio_disable_interrupt(rtwdev, rtwmmio);
 	rtw_mmio_napi_deinit(rtwdev);
-	rtw_mmio_free_irq(rtwdev, pdev);
+	rtw_mmio_free_irq(rtwdev);
 	rtw_mmio_destroy(rtwdev);
 	rtw_core_deinit(rtwdev);
 	ieee80211_free_hw(hw);
 }
 EXPORT_SYMBOL(rtw_mmio_remove);
 
-void rtw_mmio_shutdown(struct platform_device *pdev)
+void rtw_mmio_shutdown(struct ieee80211_hw *hw)
 {
-	struct ieee80211_hw *hw = platform_get_drvdata(pdev);
 	struct rtw_dev *rtwdev;
 	const struct rtw_chip_info *chip;
 

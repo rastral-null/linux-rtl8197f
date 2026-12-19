@@ -233,10 +233,10 @@ struct rtw_mmio {
 	void __iomem *mmap;
 };
 
-int rtw_mmio_probe(struct platform_device *pdev,
-		   const struct rtw_chip_info *chip);
-void rtw_mmio_remove(struct platform_device *pdev);
-void rtw_mmio_shutdown(struct platform_device *pdev);
+struct ieee80211_hw *rtw_mmio_probe(struct platform_device *pdev,
+				    const struct rtw_chip_info *chip);
+void rtw_mmio_remove(struct ieee80211_hw *hw);
+void rtw_mmio_shutdown(struct ieee80211_hw *hw);
 
 static inline u32 max_num_of_tx_queue(u8 queue)
 {

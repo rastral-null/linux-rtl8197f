@@ -78,6 +78,15 @@ config RTW88_8812FE
 
 	  802.11ac PCIe wireless network adapter
 
+config RTW88_8197G
+	tristate "Realtek RTL8197G integrated 2.4 GHz wireless"
+	depends on OF
+	select RTW88_CORE
+	select RTW88_MMIO
+	help
+	  Select this option to enable support for the Realtek RTL8197G
+	  integrated 2.4 GHz 802.11n MAC/BB/RF found in RTL8197F SoCs.
+
 config RTW88_8822BE
 	tristate "Realtek 8822BE PCI wireless network adapter"
 	depends on PCI

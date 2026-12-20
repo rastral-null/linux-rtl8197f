@@ -633,9 +633,154 @@ static void rtw8197g_set_channel(struct rtw_dev *rtwdev, u8 channel,
 	rtw8197g_switch_bandwidth(rtwdev, primary_chan_idx, bandwidth);
 }
 
+static void rtw8197g_query_phy_status_page0(struct rtw_dev *rtwdev,
+					    u8 *phy_status,
+					    struct rtw_rx_pkt_stat *pkt_stat)
+{
+	struct rtw_dm_info *dm_info = &rtwdev->dm_info;
+	u8 l_bnd = dm_info->cck_gi_l_bnd;
+	u8 u_bnd = dm_info->cck_gi_u_bnd;
+	s8 rx_power[RTW_RF_PATH_MAX];
+	u8 gain_a, gain_b, channel;
+	int path;
+
+	rx_power[RF_PATH_A] = le32_get_bits(*(__le32 *)(phy_status + 0x00),
+					    GENMASK(15, 8));
+	rx_power[RF_PATH_B] = le32_get_bits(*(__le32 *)(phy_status + 0x04),
+					    GENMASK(7, 0));
+	gain_a = le32_get_bits(*(__le32 *)(phy_status + 0x00),
+			       GENMASK(21, 16));
+	gain_b = le32_get_bits(*(__le32 *)(phy_status + 0x04),
+			       GENMASK(29, 24));
+
+	if (gain_a < l_bnd)
+		rx_power[RF_PATH_A] += (l_bnd - gain_a) << 1;
+	else if (gain_a > u_bnd)
+		rx_power[RF_PATH_A] -= (gain_a - u_bnd) << 1;
+	if (gain_b < l_bnd)
+		rx_power[RF_PATH_B] += (l_bnd - gain_b) << 1;
+	else if (gain_b > u_bnd)
+		rx_power[RF_PATH_B] -= (gain_b - u_bnd) << 1;
+
+	rx_power[RF_PATH_A] -= 110;
+	rx_power[RF_PATH_B] -= 110;
+
+	channel = le32_get_bits(*(__le32 *)(phy_status + 0x04),
+				GENMASK(23, 16));
+	if (channel)
+		rtw_set_rx_freq_band(pkt_stat, channel);
+	else
+		pkt_stat->channel_invalid = true;
+
+	pkt_stat->rx_power[RF_PATH_A] = rx_power[RF_PATH_A];
+	pkt_stat->rx_power[RF_PATH_B] = rx_power[RF_PATH_B];
+
+	for (path = 0; path < rtwdev->hal.rf_path_num; path++) {
+		u8 rssi = rtw_phy_rf_power_2_rssi(&pkt_stat->rx_power[path], 1);
+
+		dm_info->rssi[path] = rssi;
+	}
+
+	pkt_stat->rssi = rtw_phy_rf_power_2_rssi(pkt_stat->rx_power, 1);
+	pkt_stat->bw = RTW_CHANNEL_WIDTH_20;
+	pkt_stat->signal_power = max(pkt_stat->rx_power[RF_PATH_A],
+				     (s8)-120);
+}
+
+static void rtw8197g_query_phy_status_page1(struct rtw_dev *rtwdev,
+					    u8 *phy_status,
+					    struct rtw_rx_pkt_stat *pkt_stat)
+{
+	struct rtw_dm_info *dm_info = &rtwdev->dm_info;
+	u8 rxsc, bw, channel;
+	s8 rx_evm;
+	int path;
+
+	if (pkt_stat->rate > DESC_RATE11M && pkt_stat->rate < DESC_RATEMCS0)
+		rxsc = le32_get_bits(*(__le32 *)(phy_status + 0x04),
+				     GENMASK(11, 8));
+	else
+		rxsc = le32_get_bits(*(__le32 *)(phy_status + 0x04),
+				     GENMASK(15, 12));
+
+	if (rxsc == 0)
+		bw = rtwdev->hal.current_band_width;
+	else if (rxsc <= 8)
+		bw = RTW_CHANNEL_WIDTH_20;
+	else
+		bw = RTW_CHANNEL_WIDTH_40;
+
+	channel = le32_get_bits(*(__le32 *)(phy_status + 0x04),
+				GENMASK(23, 16));
+	rtw_set_rx_freq_band(pkt_stat, channel);
+
+	pkt_stat->rx_power[RF_PATH_A] =
+		le32_get_bits(*(__le32 *)(phy_status + 0x00),
+			      GENMASK(15, 8)) - 110;
+	pkt_stat->rx_power[RF_PATH_B] =
+		le32_get_bits(*(__le32 *)(phy_status + 0x00),
+			      GENMASK(23, 16)) - 110;
+	pkt_stat->rssi = rtw_phy_rf_power_2_rssi(pkt_stat->rx_power,
+						 rtwdev->hal.rf_path_num);
+	pkt_stat->bw = bw;
+	pkt_stat->signal_power = max3(pkt_stat->rx_power[RF_PATH_A],
+				      pkt_stat->rx_power[RF_PATH_B],
+				      (s8)-120);
+	dm_info->curr_rx_rate = pkt_stat->rate;
+
+	pkt_stat->rx_evm[RF_PATH_A] =
+		le32_get_bits(*(__le32 *)(phy_status + 0x10),
+			      GENMASK(7, 0));
+	pkt_stat->rx_evm[RF_PATH_B] =
+		le32_get_bits(*(__le32 *)(phy_status + 0x10),
+			      GENMASK(15, 8));
+	pkt_stat->rx_snr[RF_PATH_A] =
+		le32_get_bits(*(__le32 *)(phy_status + 0x18),
+			      GENMASK(7, 0));
+	pkt_stat->rx_snr[RF_PATH_B] =
+		le32_get_bits(*(__le32 *)(phy_status + 0x18),
+			      GENMASK(15, 8));
+	pkt_stat->cfo_tail[RF_PATH_A] =
+		le32_get_bits(*(__le32 *)(phy_status + 0x14),
+			      GENMASK(7, 0));
+	pkt_stat->cfo_tail[RF_PATH_B] =
+		le32_get_bits(*(__le32 *)(phy_status + 0x14),
+			      GENMASK(15, 8));
+
+	for (path = 0; path < rtwdev->hal.rf_path_num; path++) {
+		u8 rssi = rtw_phy_rf_power_2_rssi(&pkt_stat->rx_power[path], 1);
+
+		dm_info->rssi[path] = rssi;
+		dm_info->rx_snr[path] = pkt_stat->rx_snr[path] >> 1;
+		dm_info->cfo_tail[path] = (pkt_stat->cfo_tail[path] * 5) >> 1;
+		rx_evm = pkt_stat->rx_evm[path];
+		if (rx_evm < 0) {
+			if (rx_evm == S8_MIN)
+				dm_info->rx_evm_dbm[path] = 0;
+			else
+				dm_info->rx_evm_dbm[path] = (u8)-rx_evm >> 1;
+		}
+	}
+
+	rtw_phy_parsing_cfo(rtwdev, pkt_stat);
+}
+
 static void rtw8197g_query_phy_status(struct rtw_dev *rtwdev, u8 *phy_status,
 				      struct rtw_rx_pkt_stat *pkt_stat)
 {
+	u8 page = *phy_status & 0xf;
+
+	switch (page) {
+	case 0:
+		rtw8197g_query_phy_status_page0(rtwdev, phy_status, pkt_stat);
+		break;
+	case 1:
+		rtw8197g_query_phy_status_page1(rtwdev, phy_status, pkt_stat);
+		break;
+	default:
+		rtw_warn(rtwdev, "unused phy status page (%d)\n", page);
+		return;
+	}
 }
 
 static void rtw8197g_set_tx_power_index(struct rtw_dev *rtwdev)
@@ -688,10 +833,128 @@ static void rtw8197g_set_tx_power_index(struct rtw_dev *rtwdev)
 
 static void rtw8197g_false_alarm_statistics(struct rtw_dev *rtwdev)
 {
+	struct rtw_dm_info *dm_info = &rtwdev->dm_info;
+	u32 cck_enable, cck_fa_cnt, ofdm_fa_cnt;
+	u32 crc32_cnt, cca32_cnt, val;
+	u16 parity_fail, rate_illegal, crc8_fail, mcs_fail;
+	u16 fast_fsync, sb_search_fail;
+
+	cck_enable = !rtw_read32_mask(rtwdev, 0x1a14, 0x300);
+	cck_fa_cnt = rtw_read32_mask(rtwdev, 0x1a5c, 0xffff);
+
+	val = rtw_read32(rtwdev, 0x2d20);
+	fast_fsync = FIELD_GET(GENMASK(15, 0), val);
+	sb_search_fail = FIELD_GET(GENMASK(31, 16), val);
+	val = rtw_read32(rtwdev, 0x2d04);
+	parity_fail = FIELD_GET(GENMASK(31, 16), val);
+	val = rtw_read32(rtwdev, 0x2d08);
+	rate_illegal = FIELD_GET(GENMASK(15, 0), val);
+	crc8_fail = FIELD_GET(GENMASK(31, 16), val);
+	val = rtw_read32(rtwdev, 0x2d10);
+	mcs_fail = FIELD_GET(GENMASK(15, 0), val);
+
+	ofdm_fa_cnt = parity_fail + rate_illegal + crc8_fail + mcs_fail +
+		      fast_fsync + sb_search_fail;
+
+	dm_info->cck_fa_cnt = cck_fa_cnt;
+	dm_info->ofdm_fa_cnt = ofdm_fa_cnt;
+	dm_info->total_fa_cnt = ofdm_fa_cnt;
+	if (cck_enable)
+		dm_info->total_fa_cnt += cck_fa_cnt;
+
+	crc32_cnt = rtw_read32(rtwdev, 0x2c04);
+	dm_info->cck_ok_cnt = crc32_cnt & 0xffff;
+	dm_info->cck_err_cnt = crc32_cnt >> 16;
+	crc32_cnt = rtw_read32(rtwdev, 0x2c14);
+	dm_info->ofdm_ok_cnt = crc32_cnt & 0xffff;
+	dm_info->ofdm_err_cnt = crc32_cnt >> 16;
+	crc32_cnt = rtw_read32(rtwdev, 0x2c10);
+	dm_info->ht_ok_cnt = crc32_cnt & 0xffff;
+	dm_info->ht_err_cnt = crc32_cnt >> 16;
+	crc32_cnt = rtw_read32(rtwdev, 0x2c0c);
+	dm_info->vht_ok_cnt = crc32_cnt & 0xffff;
+	dm_info->vht_err_cnt = crc32_cnt >> 16;
+
+	cca32_cnt = rtw_read32(rtwdev, 0x2c08);
+	dm_info->ofdm_cca_cnt = cca32_cnt >> 16;
+	dm_info->cck_cca_cnt = cca32_cnt & 0xffff;
+	dm_info->total_cca_cnt = dm_info->ofdm_cca_cnt;
+	if (cck_enable)
+		dm_info->total_cca_cnt += dm_info->cck_cca_cnt;
+
+	/* Reset the CCK/OFDM false-alarm and CCA counters. */
+	rtw_write32_mask(rtwdev, 0x1a2c, GENMASK(15, 14), 0);
+	rtw_write32_mask(rtwdev, 0x1a2c, GENMASK(15, 14), 2);
+	rtw_write32_mask(rtwdev, 0x1a2c, GENMASK(13, 12), 0);
+	rtw_write32_mask(rtwdev, 0x1a2c, GENMASK(13, 12), 2);
+
+	rtw_write32_clr(rtwdev, 0x1d2c, BIT(31));
+	rtw_write32_mask(rtwdev, 0x1eb4, BIT(25), 1);
+	rtw_write32_mask(rtwdev, 0x1eb4, BIT(25), 0);
+	rtw_write32_set(rtwdev, 0x1d2c, BIT(31));
+}
+
+static int rtw8197g_set_antenna(struct rtw_dev *rtwdev, int radio_idx,
+				u32 antenna_tx, u32 antenna_rx)
+{
+	struct rtw_hal *hal = &rtwdev->hal;
+
+	switch (antenna_tx) {
+	case BB_PATH_A:
+	case BB_PATH_B:
+	case BB_PATH_AB:
+		break;
+	default:
+		rtw_warn(rtwdev, "unsupported tx path 0x%x\n", antenna_tx);
+		return -EINVAL;
+	}
+
+	switch (antenna_rx) {
+	case BB_PATH_A:
+	case BB_PATH_AB:
+		break;
+	default:
+		rtw_warn(rtwdev, "unsupported rx path 0x%x\n", antenna_rx);
+		return -EINVAL;
+	}
+
+	hal->antenna_tx = antenna_tx;
+	hal->antenna_rx = antenna_rx;
+	rtw8197g_config_txrx_mode(rtwdev, antenna_tx, antenna_rx, false);
+
+	return 0;
+}
+
+static void rtw8197g_do_lck(struct rtw_dev *rtwdev)
+{
+	u32 val;
+	int ret;
+
+	/* Analog AAC (VCO capacitor bank) calibration. */
+	rtw_write_rf(rtwdev, RF_PATH_A, 0xbb, RFREG_MASK, 0x80010);
+	rtw_write_rf(rtwdev, RF_PATH_A, 0xb0, RFREG_MASK, 0x1f0fa);
+	fsleep(1000);
+	rtw_write_rf(rtwdev, RF_PATH_A, 0xca, RFREG_MASK, 0x80000);
+	rtw_write_rf(rtwdev, RF_PATH_A, 0xc9, RFREG_MASK, 0x80001);
+	ret = read_poll_timeout(rtw_read_rf, val, val != 0x1, 1000,
+				100000, true, rtwdev, RF_PATH_A, 0xca,
+				0x1000);
+	if (ret)
+		rtw_dbg(rtwdev, RTW_DBG_PHY, "AAC calibration timed out\n");
+	rtw_write_rf(rtwdev, RF_PATH_A, 0xb0, RFREG_MASK, 0x1f0f8);
+	rtw_write_rf(rtwdev, RF_PATH_B, 0xbb, RFREG_MASK, 0x80010);
+
+	/* RF tracking calibration. */
+	rtw_write_rf(rtwdev, RF_PATH_A, 0xb0, BIT(4), 1);
+	rtw_write_rf(rtwdev, RF_PATH_A, 0xc2, BIT(19), 0);
+	rtw_write_rf(rtwdev, RF_PATH_A, 0xc2, BIT(19), 1);
+	fsleep(1000);
+	rtw_read_rf(rtwdev, RF_PATH_A, 0xb2, 0xff);
 }
 
 static void rtw8197g_phy_calibration(struct rtw_dev *rtwdev)
 {
+	rtw8197g_do_lck(rtwdev);
 }
 
 static void rtw8197g_pwr_track(struct rtw_dev *rtwdev)
@@ -765,6 +1028,7 @@ static const struct rtw_chip_ops rtw8197g_ops = {
 	.read_rf		= rtw_phy_read_rf,
 	.write_rf		= rtw_phy_write_rf_reg_sipi,
 	.set_tx_power_index	= rtw8197g_set_tx_power_index,
+	.set_antenna		= rtw8197g_set_antenna,
 	.cfg_ldo25		= rtw8197g_cfg_ldo25,
 	.config_txrx_mode	= rtw8197g_config_txrx_mode,
 	.false_alarm_statistics	= rtw8197g_false_alarm_statistics,

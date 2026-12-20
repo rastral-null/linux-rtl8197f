@@ -2555,6 +2555,9 @@ static void rtw_coex_run_coex(struct rtw_dev *rtwdev, u8 reason)
 
 	lockdep_assert_held(&rtwdev->mutex);
 
+	if (chip->id == RTW_CHIP_TYPE_8197G)
+		return;
+
 	if (!test_bit(RTW_FLAG_RUNNING, rtwdev->flags))
 		return;
 
@@ -2765,6 +2768,11 @@ void rtw_coex_power_on_setting(struct rtw_dev *rtwdev)
 	/* RTL8812F has a different coex engine; skip the 8822C setup. */
 	if (rtwdev->chip->id == RTW_CHIP_TYPE_8812F)
 		return;
+	/* RTL8197G has no Bluetooth coex block. */
+	if (rtwdev->chip->id == RTW_CHIP_TYPE_8197G) {
+		rtwdev->coex.stop_dm = true;
+		return;
+	}
 	struct rtw_coex *coex = &rtwdev->coex;
 	u8 table_case = 1;
 
@@ -2792,6 +2800,8 @@ EXPORT_SYMBOL(rtw_coex_power_on_setting);
 
 void rtw_coex_power_off_setting(struct rtw_dev *rtwdev)
 {
+	if (rtwdev->chip->id == RTW_CHIP_TYPE_8197G)
+		return;
 	rtw_write16(rtwdev, REG_WIFI_BT_INFO, BIT_BT_INT_EN);
 }
 EXPORT_SYMBOL(rtw_coex_power_off_setting);
@@ -2800,6 +2810,9 @@ void rtw_coex_init_hw_config(struct rtw_dev *rtwdev, bool wifi_only)
 {
 	/* RTL8812F has a different coex engine; skip the 8822C setup. */
 	if (rtwdev->chip->id == RTW_CHIP_TYPE_8812F)
+		return;
+	/* RTL8197G has no Bluetooth coex block. */
+	if (rtwdev->chip->id == RTW_CHIP_TYPE_8197G)
 		return;
 	__rtw_coex_init_hw_config(rtwdev, wifi_only);
 }
@@ -3037,6 +3050,9 @@ void rtw_coex_bt_info_notify(struct rtw_dev *rtwdev, u8 *buf, u8 length)
 	u32 bt_relink_time;
 	u8 i, rsp_source = 0, type;
 	bool inq_page = false;
+
+	if (chip->id == RTW_CHIP_TYPE_8197G)
+		return;
 
 	rsp_source = buf[0] & 0xf;
 	if (rsp_source >= COEX_BTINFO_SRC_MAX)
@@ -3310,6 +3326,9 @@ void rtw_coex_bt_hid_info_notify(struct rtw_dev *rtwdev, u8 *buf, u8 length)
 	u8 sub_id = buf[2], gamehid_cnt = 0, handle, i;
 	bool cur_game_hid_exist, complete;
 
+	if (chip->id == RTW_CHIP_TYPE_8197G)
+		return;
+
 	if (!chip->wl_mimo_ps_support &&
 	    (sub_id == COEX_BT_HIDINFO_LIST || sub_id == COEX_BT_HIDINFO_A))
 		return;
@@ -3398,6 +3417,9 @@ void rtw_coex_query_bt_hid_list(struct rtw_dev *rtwdev)
 	u8 i, handle;
 	bool complete;
 
+	if (chip->id == RTW_CHIP_TYPE_8197G)
+		return;
+
 	if (!chip->wl_mimo_ps_support || coex_stat->wl_under_ips ||
 	    (coex_stat->wl_under_lps && !coex_stat->wl_force_lps_ctrl))
 		return;
@@ -3431,6 +3453,9 @@ void rtw_coex_wl_fwdbginfo_notify(struct rtw_dev *rtwdev, u8 *buf, u8 length)
 	u8 val;
 	int i;
 
+	if (rtwdev->chip->id == RTW_CHIP_TYPE_8197G)
+		return;
+
 	rtw_dbg(rtwdev, RTW_DBG_COEX,
 		"[BTCoex], WiFi Fw Dbg info = %8ph (len = %d)\n",
 		buf, length);
@@ -3463,6 +3488,9 @@ void rtw_coex_wl_status_change_notify(struct rtw_dev *rtwdev, u32 type)
 void rtw_coex_wl_status_check(struct rtw_dev *rtwdev)
 {
 	struct rtw_coex_stat *coex_stat = &rtwdev->coex.stat;
+
+	if (rtwdev->chip->id == RTW_CHIP_TYPE_8197G)
+		return;
 
 	if ((coex_stat->wl_under_lps && !coex_stat->wl_force_lps_ctrl) ||
 	    coex_stat->wl_under_ips)

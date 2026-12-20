@@ -153,24 +153,30 @@ int rtw_parse_efuse_map(struct rtw_dev *rtwdev)
 	u8 *log_map = NULL;
 	int ret = 0;
 
-	phy_map = kmalloc(phy_size, GFP_KERNEL);
 	log_map = kmalloc(log_size, GFP_KERNEL);
-	if (!phy_map || !log_map) {
-		ret = -ENOMEM;
-		goto out_free;
-	}
-
-	ret = rtw_dump_physical_efuse_map(rtwdev, phy_map);
-	if (ret) {
-		rtw_err(rtwdev, "failed to dump efuse physical map\n");
-		goto out_free;
-	}
+	if (!log_map)
+		return -ENOMEM;
 
 	memset(log_map, 0xff, log_size);
-	ret = rtw_dump_logical_efuse_map(rtwdev, phy_map, log_map);
-	if (ret) {
-		rtw_err(rtwdev, "failed to dump efuse logical map\n");
-		goto out_free;
+
+	if (!chip->no_efuse_physical) {
+		phy_map = kmalloc(phy_size, GFP_KERNEL);
+		if (!phy_map) {
+			ret = -ENOMEM;
+			goto out_free;
+		}
+
+		ret = rtw_dump_physical_efuse_map(rtwdev, phy_map);
+		if (ret) {
+			rtw_err(rtwdev, "failed to dump efuse physical map\n");
+			goto out_free;
+		}
+
+		ret = rtw_dump_logical_efuse_map(rtwdev, phy_map, log_map);
+		if (ret) {
+			rtw_err(rtwdev, "failed to dump efuse logical map\n");
+			goto out_free;
+		}
 	}
 
 	ret = chip->ops->read_efuse(rtwdev, log_map);

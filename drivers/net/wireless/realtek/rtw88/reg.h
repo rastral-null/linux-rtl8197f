@@ -148,6 +148,8 @@
 #define BIT_ROM_PGE		GENMASK(18, 16)	/* legacy only */
 #define BIT_SHIFT_ROM_PGE	16
 #define BIT_FW_INIT_RDY		BIT(15)
+/* V1 88xx MACs (RTL8197F/G, RTL8198F) also report ready in bit 10. */
+#define BIT_FW_INIT_RDY_V1	BIT(10)
 #define BIT_FW_DW_RDY		BIT(14)
 #define BIT_CPU_CLK_SEL		(BIT(12) | BIT(13))
 #define BIT_RPWM_TOGGLE		BIT(7)
@@ -167,7 +169,7 @@
 				 BIT_CHECK_SUM_OK)
 #define FW_READY_LEGACY		(BIT_MCUFWDL_RDY | BIT_FWDL_CHK_RPT |	       \
 				 BIT_WINTINI_RDY | BIT_RAM_DL_SEL)
-#define FW_READY_MASK		(0xffff & ~BIT_CPU_CLK_SEL)
+#define FW_READY_MASK		(0xffff & ~(BIT_CPU_CLK_SEL | BIT_FW_INIT_RDY_V1))
 
 #define REG_MCU_TST_CFG		0x84
 #define VAL_FW_TRIGGER		0x1

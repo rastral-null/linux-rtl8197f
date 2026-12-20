@@ -128,4 +128,4 @@ obj-$(CONFIG_RTW88_MMIO)		+= rtw88_mmio.o
 rtw88_mmio-objs			:= mmio.o
 
 obj-$(CONFIG_RTW88_8197G)	+= rtw88_8197g.o
-rtw88_8197g-objs		:= rtw8197g.o rtw8197g_platform.o
+rtw88_8197g-objs		:= rtw8197g.o rtw8197g_table.o rtw8197g_platform.o

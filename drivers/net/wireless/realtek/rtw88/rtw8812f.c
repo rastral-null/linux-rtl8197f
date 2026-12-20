@@ -2607,7 +2607,10 @@ static void rtw8812f_config_trx_mode(struct rtw_dev *rtwdev, u8 tx_path,
 	}
 
 	rtw8812f_config_rx_path(rtwdev, rx_path);
-	rtw8812f_config_tx_path(rtwdev, tx_path, BB_PATH_A, BB_PATH_A,
+	/* Match the vendor AP configuration: 1SS and 2SS rates use all
+	 * configured TX paths instead of limiting 1SS traffic to path A.
+	 */
+	rtw8812f_config_tx_path(rtwdev, tx_path, tx_path, tx_path,
 				is_tx2_path);
 
 	rtw8812f_toggle_igi(rtwdev);
@@ -5154,7 +5157,7 @@ const struct rtw_chip_info rtw8812f_hw_spec = {
 	.agc_tbl = &rtw8812f_agc_tbl,
 	.bb_tbl = &rtw8812f_bb_tbl,
 	.rfk_init_tbl = &rtw8812f_array_mp_cal_init_tbl,
-	.rf_tbl = {&rtw8812f_rf_b_tbl, &rtw8812f_rf_a_tbl},
+	.rf_tbl = {&rtw8812f_rf_a_tbl, &rtw8812f_rf_b_tbl},
 	.rfe_defs = rtw8812f_rfe_defs,
 	.rfe_defs_size = ARRAY_SIZE(rtw8812f_rfe_defs),
 	.en_dis_dpd = true,

@@ -302,9 +302,9 @@ static int rtw8197g_read_efuse(struct rtw_dev *rtwdev, u8 *log_map)
 
 		memset(idx, 0, sizeof(*idx));
 		if (i < 2) {
-			memset(idx->pwr_idx_2g.cck_base, 0x20,
+			memset(idx->pwr_idx_2g.cck_base, 0x2e,
 			       sizeof(idx->pwr_idx_2g.cck_base));
-			memset(idx->pwr_idx_2g.bw40_base, 0x20,
+			memset(idx->pwr_idx_2g.bw40_base, 0x26,
 			       sizeof(idx->pwr_idx_2g.bw40_base));
 		}
 	}
@@ -329,7 +329,9 @@ static void rtw8197g_bb_reset(struct rtw_dev *rtwdev)
 
 static void rtw8197g_phy_set_param(struct rtw_dev *rtwdev)
 {
+	const struct rtw_chip_info *chip = rtwdev->chip;
 	struct rtw_dm_info *dm_info = &rtwdev->dm_info;
+
 	u8 cck_gi_u_bnd_msb, cck_gi_u_bnd_lsb;
 	u8 cck_gi_l_bnd_msb, cck_gi_l_bnd_lsb;
 
@@ -352,7 +354,20 @@ static void rtw8197g_phy_set_param(struct rtw_dev *rtwdev)
 	rtw_write32_mask(rtwdev, 0x1c3c, BIT(0) | BIT(1), 0x0);
 	rtw8197g_bb_reset(rtwdev);
 
-	rtw_phy_load_tables(rtwdev);
+	rtw_load_table(rtwdev, chip->mac_tbl);
+	rtw_load_table(rtwdev, chip->bb_tbl);
+	if (chip->rfk_init_tbl) {
+		rtw_write32_mask(rtwdev, 0x1e24, BIT(17), 0x1);
+		rtw_write32_mask(rtwdev, 0x1cd0, BIT(28), 0x1);
+		rtw_write32_mask(rtwdev, 0x1cd0, BIT(29), 0x1);
+		rtw_write32_mask(rtwdev, 0x1cd0, BIT(30), 0x1);
+		rtw_write32_mask(rtwdev, 0x1cd0, BIT(31), 0x0);
+		rtw_load_table(rtwdev, chip->rfk_init_tbl);
+		rtwdev->dm_info.dpk_info.is_dpk_pwr_on = true;
+	}
+	rtw_load_table(rtwdev, chip->agc_tbl);
+	rtw_load_table(rtwdev, chip->rf_tbl[RF_PATH_A]);
+	rtw_load_table(rtwdev, chip->rf_tbl[RF_PATH_B]);
 
 	/* Release the OFDM/CCK blocks. */
 	rtw_write32_mask(rtwdev, 0x1c3c, BIT(0) | BIT(1), 0x3);
@@ -1053,8 +1068,8 @@ const struct rtw_chip_info rtw8197g_hw_spec = {
 	.fw_rxff_size = 12288,
 	.rsvd_drv_pg_num = 16,
 	.txgi_factor = 2,
-	.is_pwr_by_rate_dec = false,
-	.max_power_index = 0x3f,
+	.is_pwr_by_rate_dec = true,
+	.max_power_index = 0x7f,
 	.csi_buf_pg_num = 50,
 	.band = RTW_BAND_2G,
 	.page_size = TX_PAGE_SIZE,
@@ -1084,6 +1099,7 @@ const struct rtw_chip_info rtw8197g_hw_spec = {
 	.agc_tbl = &rtw8197g_agc_tbl,
 	.bb_tbl = &rtw8197g_bb_tbl,
 	.rf_tbl = {&rtw8197g_rf_a_tbl, &rtw8197g_rf_b_tbl},
+	.rfk_init_tbl = &rtw8197g_rfk_init_tbl,
 	.rfe_defs = rtw8197g_rfe_defs,
 	.rfe_defs_size = ARRAY_SIZE(rtw8197g_rfe_defs),
 	.iqk_threshold = 8,

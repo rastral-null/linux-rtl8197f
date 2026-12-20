@@ -1091,21 +1091,23 @@ static void rtw8812f_pa_bias(struct rtw_dev *rtwdev)
 {
 	u16 rf_efuse_2g[2] = {PPG_PABIAS_2GA, PPG_PABIAS_2GB};
 	u16 rf_efuse_5g[2] = {PPG_PABIAS_5GA, PPG_PABIAS_5GB};
-	u8 pg_pa_bias = 0xff, path;
+	u8 pg_pa_bias, path;
 
 	for (path = 0; path < rtwdev->hal.rf_path_num; path++) {
 		rtw_read8_physical_efuse(rtwdev, rf_efuse_2g[path],
 					 &pg_pa_bias);
 		if (pg_pa_bias == EFUSE_READ_FAIL)
-			return;
-		pg_pa_bias = FIELD_GET(PPG_PABIAS_MASK, pg_pa_bias);
-		rtw_write_rf(rtwdev, path, RF_PA, RF_PABIAS_2G_MASK, pg_pa_bias);
+			continue;
+		rtw_write_rf(rtwdev, path, RF_PA, RF_PABIAS_2G_MASK,
+			     FIELD_GET(PPG_PABIAS_MASK, pg_pa_bias));
 	}
 	for (path = 0; path < rtwdev->hal.rf_path_num; path++) {
 		rtw_read8_physical_efuse(rtwdev, rf_efuse_5g[path],
 					 &pg_pa_bias);
-		pg_pa_bias = FIELD_GET(PPG_PABIAS_MASK, pg_pa_bias);
-		rtw_write_rf(rtwdev, path, RF_PA, RF_PABIAS_5G_MASK, pg_pa_bias);
+		if (pg_pa_bias == EFUSE_READ_FAIL || !pg_pa_bias)
+			continue;
+		rtw_write_rf(rtwdev, path, RF_PA, RF_PABIAS_5G_MASK,
+			     FIELD_GET(PPG_PABIAS_MASK, pg_pa_bias));
 	}
 }
 
